@@ -20,6 +20,16 @@ copy `.env.example` to `.env.local` and set `SHOOTS_DIR` to the folder of trips.
 
 the local password is `shoots`.
 
+## testing
+
+```
+npm test               # unit tests (vitest)
+npm run test:coverage  # with a coverage report in coverage/
+npm run test:e2e       # production build + browser tests (playwright)
+```
+
+unit tests sit next to the code they cover (`*.test.ts`). browser tests are in `e2e/` and run against generated photos in `.e2e/`, so real trips and settings are never touched. run `npx playwright install chromium` once before the first browser run. ci runs both on every push and pull request.
+
 ## admin
 
 when signed in, each trip can be public, link-only or private, and photos can be reordered, hidden, given a place and set as the cover. several photos can be selected at once (shift-click / ⌘-click). in the photo view: `h` hide, `c` set cover, `p` edit place.

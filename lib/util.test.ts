@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import { byName, newToken, safeEqual, slugify } from './util'
+
+describe('slugify', () => {
+  it.each([
+    ['Europe 2026', 'europe-2026'],
+    ['  São Paulo — día 1 ', 'sao-paulo-dia-1'],
+    ['DSC_0042', 'dsc-0042'],
+    ['---', 'x'],
+    ['', 'x'],
+  ])('%j -> %j', (input, out) => {
+    expect(slugify(input)).toBe(out)
+  })
+})
+
+describe('newToken', () => {
+  it('is url-safe and unique', () => {
+    const a = newToken()
+    expect(a).toMatch(/^[A-Za-z0-9_-]{12}$/)
+    expect(newToken()).not.toBe(a)
+  })
+})
+
+describe('safeEqual', () => {
+  it('compares strings of any length', () => {
+    expect(safeEqual('secret', 'secret')).toBe(true)
+    expect(safeEqual('secret', 'secreT')).toBe(false)
+    expect(safeEqual('short', 'a much longer string')).toBe(false)
+    expect(safeEqual('', '')).toBe(true)
+  })
+})
+
+describe('byName', () => {
+  it('sorts numerically and ignores case', () => {
+    expect(['img10', 'IMG2', 'img1'].sort(byName)).toEqual(['img1', 'IMG2', 'img10'])
+  })
+})

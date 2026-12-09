@@ -1,0 +1,112 @@
+import { expect, test } from '@playwright/test'
+import { SHARE_TOKEN, expectPhotosLoaded, open, settled } from './helpers'
+
+const chapters = (page: import('@playwright/test').Page) => page.locator('section.chapter').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))
+
+test('front page shows public trips only, newest first', async ({ page }) => {
+  await open(page, '/')
+  expect(await chapters(page)).toEqual(['alps 2026', 'lisbon 2025'])
+  const alps = page.getByRole('region', { name: 'alps 2026' })
+  await expect(alps.getByText('zermatt · grindelwald')).toBeVisible()
+  // the hidden photo is left out
+  await expect(alps.locator('.strip > a')).toHaveCount(7)
+  await expect(page.getByRole('button', { name: 'sign out' })).toHaveCount(0)
+  await expectPhotosLoaded(page)
+})
+
+test('trip page shows every visible photo and no owner tools', async ({ page }) => {
+  await open(page, '/')
+  await page.getByRole('link', { name: 'alps 2026' }).first().click()
+  await expect(page).toHaveURL('/trip/alps-2026')
+  await expect(page.getByRole('heading', { name: 'alps 2026' })).toBeVisible()
+  await expect(page.locator('.rows .tile')).toHaveCount(7)
+  await expect(page.getByRole('button', { name: 'download all' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'copy link' })).toHaveCount(0)
+  await expect(page.locator('.pick')).toHaveCount(0)
+  await expectPhotosLoaded(page)
+
+  await open(page, '/trip/lisbon-2025')
+  await expect(page.getByRole('button', { name: 'download all' })).toHaveCount(0)
+})
+
+test('link-only, private and hidden things stay hidden', async ({ page, request }) => {
+  for (const path of ['/trip/korea-2025', '/trip/notes-2024', '/trip/alps-2026/a08', '/trip/notes-2024/n01']) {
+    await open(page, path)
+    await expect(page.getByRole('heading', { name: 'nothing here' }), path).toBeVisible()
+    await expect(page).not.toHaveTitle(/korea|notes/)
+  }
+  for (const path of ['/media/korea-2025/k01/640', '/media/notes-2024/n01/640', '/media/alps-2026/a08/640', '/download/lisbon-2025/l01']) {
+    expect((await request.get(path)).status(), path).toBe(404)
+  }
+})
+
+test('share link shows that trip alone', async ({ page, request }) => {
+  await open(page, `/t/${SHARE_TOKEN}`)
+  await expect(page.getByRole('heading', { name: 'korea 2025' })).toBeVisible()
+  await expect(page.locator('.rows .tile')).toHaveCount(5)
+  await expect(page.getByRole('link', { name: '← shoots' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'contact' })).toHaveCount(0)
+  await expectPhotosLoaded(page)
+
+  const src = await page.locator('.frame img').first().getAttribute('src')
+  expect(src).toContain(`k=${SHARE_TOKEN}`)
+  expect((await request.get(src!.replace(/&k=[^&]+/, ''))).status()).toBe(404)
+
+  await open(page, '/t/not-a-real-token')
+  await expect(page.getByRole('heading', { name: 'nothing here' })).toBeVisible()
+})
+
+test('photo page steps through a trip with the keyboard', async ({ page }) => {
+  await open(page, '/trip/alps-2026')
+  await page.locator('.rows .tile a').first().click()
+  await expect(page).toHaveURL('/trip/alps-2026/a01')
+  await expect(page.getByText('1 of 7')).toBeVisible()
+  await expect(page.locator('.hero img.hi')).toHaveJSProperty('complete', true)
+
+  await settled(page)
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL('/trip/alps-2026/a02')
+  await expect(page.getByText('2 of 7')).toBeVisible()
+  await settled(page)
+  await page.keyboard.press('ArrowLeft')
+  await expect(page).toHaveURL('/trip/alps-2026/a01')
+  await settled(page)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/trip/alps-2026')
+})
+
+test('a photo opened from the front page goes back there', async ({ page }) => {
+  await open(page, '/')
+  await page.getByRole('link', { name: 'lisbon 2025, photo 1 of 6' }).click()
+  await expect(page).toHaveURL('/trip/lisbon-2025/l01?from=home')
+  await expect(page.getByRole('link', { name: '← shoots' })).toBeVisible()
+  await settled(page)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/')
+})
+
+test('downloads only where allowed', async ({ page, request }) => {
+  const res = await request.get('/download/alps-2026/a01')
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toBe('image/jpeg')
+  expect(res.headers()['content-disposition']).toBe('attachment; filename="alps-2026-a01.jpg"')
+
+  await open(page, '/trip/alps-2026/a01')
+  await expect(page.getByRole('link', { name: 'download' })).toHaveAttribute('href', /^\/download\/alps-2026\/a01\?v=/)
+  await open(page, '/trip/lisbon-2025/l01')
+  await expect(page.getByRole('link', { name: 'download' })).toHaveCount(0)
+})
+
+test('contact page', async ({ page }) => {
+  await open(page, '/')
+  await page.getByRole('link', { name: 'contact' }).click()
+  await expect(page.getByRole('heading', { name: 'write to me' })).toBeVisible()
+  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(1)
+})
+
+test('security headers are sent', async ({ request }) => {
+  const h = (await request.get('/')).headers()
+  expect(h['content-security-policy']).toContain("frame-ancestors 'none'")
+  expect(h['referrer-policy']).toBe('same-origin')
+  expect(h['x-powered-by']).toBeUndefined()
+})

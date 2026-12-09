@@ -10,7 +10,7 @@ import { extension, probe, renderAll } from '../images'
 
 const ROOT = process.env.SHOOTS_DIR || path.resolve(/*turbopackIgnore: true*/ process.cwd(), '..')
 const DATA = process.env.SITE_DATA || path.join(/*turbopackIgnore: true*/ process.cwd(), '.data', 'site.json')
-const CACHE = path.join(/*turbopackIgnore: true*/ process.cwd(), '.cache', 'media')
+const CACHE = process.env.MEDIA_CACHE || path.join(/*turbopackIgnore: true*/ process.cwd(), '.cache', 'media')
 const JPEG = /\.jpe?g$/i
 
 interface PhotoState { hidden?: boolean; place?: string; w?: number; h?: number; v?: string; blur?: string }

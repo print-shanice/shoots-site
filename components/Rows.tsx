@@ -7,29 +7,9 @@ import { usePrefetch } from './usePrefetch'
 import { stayHere } from './Curtain'
 import { setHidden, setHiddenMany, setOrder } from '@/app/actions'
 import type { PhotoProps } from '@/lib/access'
+import { layout } from '@/lib/layout'
 
-const GAP = 12
 const useIsoLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect
-
-/** Justified layout: rows of equal height that fill the width. */
-function layout(photos: PhotoProps[], width: number, target: number) {
-  const rows: { items: PhotoProps[]; height: number }[] = []
-  let row: PhotoProps[] = []
-  let sum = 0
-  for (const p of photos) {
-    row.push(p)
-    sum += p.width / p.height
-    const h = (width - GAP * (row.length - 1)) / sum
-    if (h <= target) {
-      rows.push({ items: row, height: h })
-      row = []
-      sum = 0
-    }
-  }
-  // cap the last row's height at the previous row's
-  if (row.length) rows.push({ items: row, height: Math.min(rows.length ? rows[rows.length - 1].height : target, (width - GAP * (row.length - 1)) / sum) })
-  return rows
-}
 
 /** Trip grid. Owner tools: drag to reorder, set cover, hide/show, and multi-select
  *  (shift-click for a range, cmd/ctrl-click to toggle) with a bulk action bar. */

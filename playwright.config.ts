@@ -1,0 +1,39 @@
+import path from 'node:path'
+import { defineConfig, devices } from '@playwright/test'
+import { OWNER_PASSWORD } from './e2e/helpers'
+
+const PORT = 3100
+const DIR = path.resolve('.e2e')
+
+// runs against a production build (npm run build) with generated photos, so nothing real is touched
+export default defineConfig({
+  testDir: 'e2e',
+  fullyParallel: false,
+  workers: 1, // tests share one server and its saved settings
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    baseURL: `http://127.0.0.1:${PORT}`,
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
+  ],
+  webServer: {
+    command: `node e2e/fixture.mjs && npx next start -H 127.0.0.1 -p ${PORT}`,
+    url: `http://127.0.0.1:${PORT}/robots.txt`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+    env: {
+      STORE: 'local',
+      SHOOTS_DIR: path.join(DIR, 'shoots'),
+      SITE_DATA: path.join(DIR, 'site.json'),
+      MEDIA_CACHE: path.join(DIR, 'cache'),
+      OWNER_PASSWORD,
+      SESSION_SECRET: 'e2e-session-secret-that-is-long-enough',
+      CRON_SECRET: '',
+    },
+  },
+})

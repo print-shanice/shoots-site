@@ -36,3 +36,8 @@ next-env.d.ts
 # shoots: local data and resized copies
 /.data/
 /.cache/
+
+# end-to-end test data and reports
+/.e2e/
+/playwright-report/
+/test-results/
