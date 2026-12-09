@@ -1,0 +1,219 @@
+// Local store: reads trips from SHOOTS_DIR. Used when Supabase isn't configured.
+// A trip is a top-level folder (not starting with "_" or ".") containing JPEGs; RAW files are ignored.
+// Site settings (visibility, order, places, hidden) are stored in .data/site.json.
+import { promises as fs } from 'fs'
+import path from 'path'
+import type { Photo, PhotoPatch, Size, Store, Trip, TripPatch, Visibility } from '../types'
+import { SCREEN_SIZES } from '../types'
+import { byName, newToken, slugify } from '../util'
+import { extension, probe, renderAll } from '../images'
+
+const ROOT = process.env.SHOOTS_DIR || path.resolve(/*turbopackIgnore: true*/ process.cwd(), '..')
+const DATA = process.env.SITE_DATA || path.join(/*turbopackIgnore: true*/ process.cwd(), '.data', 'site.json')
+const CACHE = path.join(/*turbopackIgnore: true*/ process.cwd(), '.cache', 'media')
+const JPEG = /\.jpe?g$/i
+
+interface PhotoState { hidden?: boolean; place?: string; w?: number; h?: number; v?: string; blur?: string }
+interface TripState {
+  folder: string
+  places: string
+  visibility: Visibility
+  token: string
+  downloads: boolean
+  order: string[]
+  photos: Record<string, PhotoState>
+}
+interface State { trips: Record<string, TripState> }
+
+let lock: Promise<unknown> = Promise.resolve()
+function locked<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lock.then(fn, fn)
+  lock = run.catch(() => {})
+  return run
+}
+
+async function readState(): Promise<State> {
+  try {
+    return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ DATA, 'utf8'))
+  } catch {
+    return { trips: {} }
+  }
+}
+
+async function writeState(s: State) {
+  await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(DATA), { recursive: true })
+  const tmp = DATA + '.tmp'
+  await fs.writeFile(/*turbopackIgnore: true*/ tmp, JSON.stringify(s, null, 2))
+  await fs.rename(/*turbopackIgnore: true*/ tmp, DATA)
+}
+
+// newest first
+const year = (name: string) => Math.max(0, ...(name.match(/\b(19|20)\d\d\b/g) ?? []).map(Number))
+
+async function inBatches<T>(items: T[], n: number, fn: (t: T) => Promise<void>) {
+  for (let i = 0; i < items.length; i += n) await Promise.all(items.slice(i, i + n).map(fn))
+}
+
+interface Scan { trips: Trip[]; files: Map<string, string>; at: number }
+let last: Scan | null = null
+
+/** Folder scan, cached for 2 s. */
+async function scan(): Promise<Scan> {
+  if (last && Date.now() - last.at < 2000) return last
+  return locked(async () => {
+    if (last && Date.now() - last.at < 2000) return last
+    const state = await readState()
+    let dirty = false
+    const trips: Trip[] = []
+    const files = new Map<string, string>() // "slug/id" -> absolute path
+    const entries = await fs.readdir(/*turbopackIgnore: true*/ ROOT, { withFileTypes: true }).catch(() => [])
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name.startsWith('_') || e.name.startsWith('.')) continue
+      const dir = path.join(/*turbopackIgnore: true*/ ROOT, e.name)
+      const names = (await fs.readdir(/*turbopackIgnore: true*/ dir)).filter((n) => JPEG.test(n) && !n.startsWith('.')).sort(byName)
+      if (!names.length) continue
+      const slug = slugify(e.name)
+      let t = state.trips[slug]
+      if (!t) {
+        t = state.trips[slug] = { folder: e.name, places: '', visibility: 'private', token: newToken(), downloads: false, order: [], photos: {} }
+        dirty = true
+      }
+      const items: { id: string; name: string; abs: string; ps: PhotoState; v: string }[] = []
+      const seen = new Set<string>()
+      for (const name of names) {
+        let id = slugify(name.replace(JPEG, ''))
+        while (seen.has(id)) id += '-2'
+        seen.add(id)
+        const abs = path.join(/*turbopackIgnore: true*/ dir, name)
+        const st = await fs.stat(/*turbopackIgnore: true*/ abs)
+        const v = (Math.round(st.mtimeMs) ^ st.size).toString(36).replace('-', 'n')
+        items.push({ id, name, abs, ps: (t.photos[id] ??= {}), v })
+        files.set(`${slug}/${id}`, abs)
+      }
+      // probe new or changed photos, 4 at a time
+      const stale = items.filter((it) => !it.ps.w || !it.ps.blur || it.ps.v !== it.v)
+      await inBatches(stale, 4, async (it) => {
+        const p = await probe(it.abs).catch(() => ({ width: 3, height: 2, blur: '' }))
+        it.ps.w = p.width; it.ps.h = p.height; it.ps.blur = p.blur; it.ps.v = it.v
+      })
+      if (stale.length) dirty = true
+      const photos: Photo[] = items.map(({ id, name, ps }) => ({
+        id, file: name, width: ps.w!, height: ps.h!, place: ps.place ?? '', hidden: !!ps.hidden, version: ps.v!, blur: ps.blur ?? '',
+      }))
+      const rank = new Map(t.order.map((id, i) => [id, i]))
+      photos.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9))
+      trips.push({ slug, name: e.name, places: t.places, visibility: t.visibility, token: t.token, downloads: t.downloads, photos })
+    }
+    if (dirty) await writeState(state)
+    trips.sort((a, b) => year(b.name) - year(a.name) || byName(a.name, b.name))
+    last = { trips, files, at: Date.now() }
+    return last
+  })
+}
+
+const cachePath = (slug: string, p: Photo, size: Size) => path.join(/*turbopackIgnore: true*/ CACHE, slug, p.id, p.version, `${size}.${extension(size)}`)
+
+const inflight = new Map<string, Promise<void>>()
+const SCREEN = SCREEN_SIZES.map(String) as Size[]
+const exists = (f: string) => fs.access(/*turbopackIgnore: true*/ f).then(() => true, () => false)
+
+/** Render a photo's sizes once into .cache. The four screen sizes come from one decode (3000 is written
+ *  last as the completion marker); og/dl are rendered on demand. */
+async function ensure(slug: string, p: Photo, src: string, size: Size) {
+  const want = SCREEN.includes(size) ? SCREEN : [size]
+  const marker = cachePath(slug, p, want[want.length - 1])
+  if (await exists(marker)) return
+  const key = `${slug}/${p.id}/${p.version}/${want.join()}`
+  let job = inflight.get(key)
+  if (!job) {
+    job = (async () => {
+      const { sizes } = await renderAll(src, want)
+      await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(marker), { recursive: true })
+      for (const s of want) await fs.writeFile(/*turbopackIgnore: true*/ cachePath(slug, p, s), sizes[s]!)
+    })().finally(() => inflight.delete(key))
+    inflight.set(key, job)
+  }
+  await job
+}
+
+async function mutate(fn: (s: State) => void) {
+  await scan()
+  await locked(async () => {
+    const s = await readState()
+    fn(s)
+    await writeState(s)
+    last = null
+  })
+}
+
+export const localStore: Store = {
+  async listTrips() {
+    return (await scan()).trips
+  },
+  async getTrip(slug) {
+    return (await scan()).trips.find((t) => t.slug === slug) ?? null
+  },
+  async getTripByToken(token) {
+    return (await scan()).trips.find((t) => t.token === token) ?? null
+  },
+  async updateTrip(slug, patch: TripPatch) {
+    await mutate((s) => {
+      const t = s.trips[slug]
+      if (!t) return
+      if (patch.places !== undefined) t.places = patch.places.trim()
+      if (patch.visibility) t.visibility = patch.visibility
+      if (patch.downloads !== undefined) t.downloads = patch.downloads
+      if (patch.order) t.order = patch.order
+      if (patch.newToken) t.token = newToken()
+    })
+  },
+  async updatePhoto(slug, id, patch: PhotoPatch) {
+    await mutate((s) => {
+      const p = s.trips[slug]?.photos[id]
+      if (!p) return
+      if (patch.hidden !== undefined) p.hidden = patch.hidden
+      if (patch.place !== undefined) p.place = patch.place.trim()
+    })
+  },
+  async updatePhotos(slug, ids, patch: PhotoPatch) {
+    await mutate((s) => {
+      const t = s.trips[slug]
+      if (!t) return
+      for (const id of ids) {
+        const p = t.photos[id]
+        if (!p) continue
+        if (patch.hidden !== undefined) p.hidden = patch.hidden
+        if (patch.place !== undefined) p.place = patch.place.trim()
+      }
+    })
+  },
+  async image(trip: Trip, photo: Photo, size: Size) {
+    const src = (await scan()).files.get(`${trip.slug}/${photo.id}`)
+    if (!src) throw new Error('missing photo')
+    const out = cachePath(trip.slug, photo, size)
+    try {
+      return await fs.readFile(/*turbopackIgnore: true*/ out)
+    } catch {
+      await ensure(trip.slug, photo, src, size)
+      return fs.readFile(/*turbopackIgnore: true*/ out)
+    }
+  },
+}
+
+/** Pre-render all photos on startup, covers first. */
+export async function warmLocal() {
+  const { trips, files } = await scan()
+  const queue = [
+    ...trips.flatMap((t) => t.photos.slice(0, 8).map((p) => [t, p] as const)),
+    ...trips.flatMap((t) => t.photos.slice(8).map((p) => [t, p] as const)),
+  ]
+  let made = 0
+  for (const [t, p] of queue) {
+    const src = files.get(`${t.slug}/${p.id}`)
+    if (!src) continue
+    if (await exists(cachePath(t.slug, p, '3000'))) continue
+    await ensure(t.slug, p, src, '1280').catch(() => {})
+    made++
+  }
+  if (made) console.log(`shoots: prepared ${made} photos`)
+}
