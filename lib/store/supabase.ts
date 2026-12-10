@@ -37,7 +37,7 @@ function toTrip(t: TripRow, rows: PhotoRow[], links: LinkRow[], linked: LinkPhot
 }
 
 async function load(slug?: string): Promise<Trip[]> {
-  let q = sb().from('trips').select('*').order('year', { ascending: false }).order('name')
+  let q = sb().from('trips').select('*').order('year', { ascending: false }).order('slug')
   if (slug) q = q.eq('slug', slug)
   const { data: trips, error } = await q
   if (error) throw error
