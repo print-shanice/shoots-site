@@ -33,7 +33,14 @@ export default function TripName({ slug, name }: { slug: string; name: string })
       role="textbox"
       aria-label="trip name"
       spellCheck={false}
+      autoCapitalize="none"
+      autoCorrect="off"
       onBlur={save}
+      // Safari pastes lines as <div>s, which textContent joins without a space
+      onPaste={(e) => {
+        e.preventDefault()
+        document.execCommand('insertText', false, clean(e.clipboardData.getData('text/plain')))
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault()

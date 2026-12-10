@@ -279,6 +279,22 @@ test('a trip can be renamed in place', async ({ page }) => {
   }).toBe('korea 2025')
 })
 
+test('pasted lines become one plain line, without phone capitals', async ({ page }) => {
+  await open(page, '/trip/korea-2025')
+  const field = page.getByRole('textbox', { name: 'trip name' })
+  await expect(field).toHaveAttribute('autocapitalize', 'none')
+  await field.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await field.evaluate((el) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', 'seoul\n busan')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await expect(field).toHaveText('seoul busan')
+  await page.keyboard.press('Escape')
+  await expect(field).toHaveText('korea 2025')
+})
+
 test('esc and an empty name keep the old name', async ({ page }) => {
   await open(page, '/trip/korea-2025')
   const field = page.getByRole('textbox', { name: 'trip name' })
