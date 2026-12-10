@@ -76,6 +76,7 @@ export const supabaseStore: Store = {
   },
   async updateTrip(slug, patch) {
     const row: Partial<TripRow> = {}
+    if (patch.name?.trim()) row.name = patch.name.trim()
     if (patch.places !== undefined) row.places = patch.places.trim()
     if (patch.visibility) row.visibility = patch.visibility
     if (patch.downloads !== undefined) row.downloads = patch.downloads

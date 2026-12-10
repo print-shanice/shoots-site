@@ -33,6 +33,7 @@ export interface Trip {
 }
 
 export interface TripPatch {
+  name?: string
   places?: string
   visibility?: Visibility
   downloads?: boolean

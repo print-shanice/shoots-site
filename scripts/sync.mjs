@@ -106,7 +106,7 @@ for (const d of dirs) {
   const created = !existing.length
   if (created) {
     await must(sb.from('trips').insert({
-      slug, name: d.name, year: yearOf(d.name),
+      slug, name: ls?.name || d.name, year: yearOf(d.name),
       places: ls?.places ?? '', visibility: ls?.visibility === 'public' ? 'public' : 'private', downloads: ls?.downloads ?? false,
     }))
   }

@@ -17,6 +17,7 @@ const JPEG = /\.jpe?g$/i
 interface PhotoState { hidden?: boolean; place?: string; w?: number; h?: number; v?: string; blur?: string }
 interface TripState {
   folder: string
+  name?: string // shown instead of the folder name
   places: string
   visibility: Visibility | 'link'
   token?: string // before share links: the trip's one link
@@ -66,7 +67,7 @@ async function scan(): Promise<Scan> {
     if (last && Date.now() - last.at < 2000) return last
     const state = await readState()
     let dirty = false
-    const trips: Trip[] = []
+    const trips: (Trip & { folder: string })[] = []
     const files = new Map<string, string>() // "slug/id" -> absolute path
     const entries = await fs.readdir(/*turbopackIgnore: true*/ ROOT, { withFileTypes: true }).catch(() => [])
     for (const e of entries) {
@@ -110,11 +111,11 @@ async function scan(): Promise<Scan> {
         ...l,
         photos: l.photos.filter((id) => pos.has(id)).sort((a, b) => pos.get(a)! - pos.get(b)!),
       }))
-      trips.push({ slug, name: e.name, places: t.places, visibility: t.visibility as Visibility, downloads: t.downloads, photos, links })
+      trips.push({ slug, name: t.name || e.name, folder: e.name, places: t.places, visibility: t.visibility as Visibility, downloads: t.downloads, photos, links })
     }
     if (dirty) await writeState(state)
-    trips.sort((a, b) => year(b.name) - year(a.name) || byName(a.name, b.name))
-    last = { trips, files, at: Date.now() }
+    trips.sort((a, b) => year(b.folder) - year(a.folder) || byName(a.folder, b.folder))
+    last = { trips: trips.map(({ folder: _, ...t }) => t), files, at: Date.now() }
     return last
   })
 }
@@ -189,6 +190,7 @@ export const localStore: Store = {
     await mutate((s) => {
       const t = s.trips[slug]
       if (!t) return
+      if (patch.name?.trim()) t.name = patch.name.trim()
       if (patch.places !== undefined) t.places = patch.places.trim()
       if (patch.visibility) t.visibility = patch.visibility
       if (patch.downloads !== undefined) t.downloads = patch.downloads

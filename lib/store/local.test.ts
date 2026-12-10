@@ -108,6 +108,19 @@ describe('saving settings', () => {
     expect(await localStore.getTrip('alps-2026')).toMatchObject({ visibility: 'public', places: 'zermatt', downloads: true })
   })
 
+  it('renames a trip without touching its folder or slug', async () => {
+    await localStore.updateTrip('alps-2026', { name: '  the alps  ' })
+    expect(await localStore.getTrip('alps-2026')).toMatchObject({ slug: 'alps-2026', name: 'the alps' })
+    expect(await readdir(root)).toContain('alps 2026')
+    expect(JSON.parse(await readFile(data, 'utf8')).trips['alps-2026'].folder).toBe('alps 2026')
+  })
+
+  it('keeps the order by folder after a rename', async () => {
+    await localStore.updateTrip('alps-2026', { name: 'zzz' })
+    await localStore.updateTrip('lisbon-2025', { name: 'aaa' })
+    expect((await localStore.listTrips()).map((t) => t.slug)).toEqual(['alps-2026', 'berlin-2025', 'lisbon-2025'])
+  })
+
   it('orders photos, putting unlisted ones last', async () => {
     await localStore.updateTrip('alps-2026', { order: ['img10', 'img1'] })
     const t = (await localStore.getTrip('alps-2026'))!
