@@ -19,6 +19,45 @@ export async function settled(page: Page) {
   await page.waitForFunction(() => !(document as Document & { activeViewTransition?: unknown }).activeViewTransition)
 }
 
+export interface RecordedAnimation { pseudo: string | null; duration: number; props: string[] }
+type Recorded = { anims: RecordedAnimation[]; done: boolean }
+type Recording = Window & { __vt?: Recorded[] }
+
+/** Records every view transition started from now on, with the animations it runs. */
+export async function recordTransitions(page: Page) {
+  await page.evaluate(() => {
+    const w = window as Recording
+    w.__vt = []
+    const start = document.startViewTransition.bind(document)
+    document.startViewTransition = ((arg: Parameters<typeof start>[0]) => {
+      const t = start(arg)
+      const rec: Recorded = { anims: [], done: false }
+      w.__vt!.push(rec)
+      const skip = ['offset', 'computedOffset', 'easing', 'composite']
+      t.ready
+        .then(() => {
+          rec.anims = document.getAnimations().map((a) => {
+            const e = a.effect as KeyframeEffect
+            const props = new Set(e.getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !skip.includes(p))))
+            return { pseudo: e.pseudoElement, duration: Number(e.getTiming().duration), props: [...props] }
+          })
+        })
+        .catch(() => {})
+      t.finished.finally(() => { rec.done = true })
+      return t
+    }) as typeof document.startViewTransition
+  })
+}
+
+/** Waits for the recorded view transitions to finish and returns them. */
+export async function transitions(page: Page) {
+  await page.waitForFunction(() => {
+    const v = (window as Recording).__vt
+    return !!v?.length && v.every((r) => r.done)
+  })
+  return page.evaluate(() => (window as Recording).__vt!.splice(0))
+}
+
 export async function open(page: Page, path: string) {
   await page.goto(path)
   await ready(page)

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { SHARE_TOKEN, expectPhotosLoaded, open, settled } from './helpers'
+import { SHARE_TOKEN, expectPhotosLoaded, open, recordTransitions, settled, transitions } from './helpers'
 
 const chapters = (page: import('@playwright/test').Page) => page.locator('section.chapter').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))
 
@@ -73,6 +73,31 @@ test('photo page steps through a trip with the keyboard', async ({ page }) => {
   await settled(page)
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL('/trip/alps-2026')
+})
+
+test('previous and next slide whole photos across', async ({ page }) => {
+  await open(page, '/trip/alps-2026/a02')
+  await settled(page)
+  await recordTransitions(page)
+  for (const [key, url] of [['ArrowRight', '/trip/alps-2026/a03'], ['ArrowLeft', '/trip/alps-2026/a02']]) {
+    await page.keyboard.press(key)
+    const [vt] = await transitions(page)
+    await expect(page).toHaveURL(url)
+    for (const pseudo of ['::view-transition-old(glide-out)', '::view-transition-new(glide-in)']) {
+      expect(vt.anims.find((a) => a.pseudo === pseudo), pseudo).toMatchObject({ duration: 720, props: ['translate'] })
+    }
+  }
+  await settled(page)
+  await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0)
+})
+
+test('arrows pressed during a slide are not lost', async ({ page }) => {
+  await open(page, '/trip/alps-2026/a02')
+  await settled(page)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL('/trip/alps-2026/a04')
+  await expect(page.getByText('4 of 7')).toBeVisible()
 })
 
 test('a photo opened from the front page goes back there', async ({ page }) => {

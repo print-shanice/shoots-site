@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition, ViewTransition } from 'react'
 import { makeCover, setHidden, setPhotoPlace } from '@/app/actions'
 import { PageMark } from './Curtain'
+import { GLIDE_EVENT, glide, type Glide } from './glide'
 import { FROM, markReturn } from './scrollMemory'
 import type { PhotoProps } from '@/lib/access'
 
@@ -33,8 +34,14 @@ export default function PhotoView(p: Props) {
     noteTimer.current = window.setTimeout(() => setNote((o) => ({ ...o, text: '' })), 1600)
   }
   // prev/next replace the history entry so Back returns to the trip
-  const go = (to: PhotoProps | null, dir: 'next' | 'prev') => {
-    if (to) router.replace(to.href, { scroll: false, transitionTypes: [dir] })
+  const go = (to: PhotoProps | null, dir: Glide) => {
+    if (to) glide(dir, () => router.replace(to.href, { scroll: false }))
+  }
+
+  const step = (e: React.MouseEvent, to: PhotoProps | null, dir: Glide) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return
+    e.preventDefault()
+    go(to, dir)
   }
 
   // history.back() when we came from that page (restores state), otherwise push
@@ -66,8 +73,17 @@ export default function PhotoView(p: Props) {
         placeRef.current?.focus()
       }
     }
+    // a step asked for while the last one was still sliding
+    const onGlide = (e: Event) => {
+      const k = (e as CustomEvent<Glide>).detail
+      go(k === 'next' ? p.next : p.prev, k)
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener(GLIDE_EVENT, onGlide)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener(GLIDE_EVENT, onGlide)
+    }
   })
 
   // prefetch neighbouring photos
@@ -108,13 +124,7 @@ export default function PhotoView(p: Props) {
           else go(p.prev, 'prev')
         }}
       >
-        <ViewTransition
-          name={p.photo.vt}
-          share="morph"
-          enter={{ next: 'from-right', prev: 'from-left', default: 'none' }}
-          exit={{ next: 'to-left', prev: 'to-right', default: 'none' }}
-          default="none"
-        >
+        <ViewTransition name={p.photo.vt} share="morph" default="none">
           <div className="hero" style={{ ['--ar' as string]: p.photo.width / p.photo.height }}>
             {/* low-res copy shows immediately; full-res fades in over it */}
             <img className="under" src={p.under} alt="" aria-hidden="true" draggable={false} suppressHydrationWarning />
@@ -136,9 +146,9 @@ export default function PhotoView(p: Props) {
         </ViewTransition>
       </div>
       <div className="viewer-foot">
-        {p.prev ? <Link href={p.prev.href} replace scroll={false} transitionTypes={['prev']}>previous</Link> : <span />}
+        {p.prev ? <Link href={p.prev.href} replace scroll={false} onClick={(e) => step(e, p.prev, 'prev')}>previous</Link> : <span />}
         {p.editable ? <PlaceInput ref={placeRef} slug={p.slug} id={p.photo.id} place={p.place} /> : <span className="grey">{p.place}</span>}
-        {p.next ? <Link href={p.next.href} replace scroll={false} transitionTypes={['next']}>next</Link> : <span />}
+        {p.next ? <Link href={p.next.href} replace scroll={false} onClick={(e) => step(e, p.next, 'next')}>next</Link> : <span />}
       </div>
     </div>
   )

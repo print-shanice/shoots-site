@@ -12,6 +12,7 @@
   --sans: 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --pad: clamp(20px, 3.4vw, 52px);
   --ease: cubic-bezier(.2, .7, .2, 1);
+  --glide: cubic-bezier(.76, 0, .24, 1);
   /* Home page: --strip-h is derived from the viewport height so the masthead and two full trips
      always fit; --above and --chrome are the non-photo heights. */
   --mast-size: clamp(52px, min(6.4vw, 10vh), 96px);
@@ -248,10 +249,13 @@ html.leaving .page .frame img { transition-property: transform; }
 @keyframes vt-out { to { opacity: 0; } }
 @keyframes vt-in { from { opacity: 0; } }
 @keyframes vt-slide { from { translate: var(--from, 0); } to { translate: var(--to, 0); } }
-::view-transition-old(.to-left) { --to: -48px; animation: .22s ease-in both vt-out, .42s var(--ease) both vt-slide; }
-::view-transition-old(.to-right) { --to: 48px; animation: .22s ease-in both vt-out, .42s var(--ease) both vt-slide; }
-::view-transition-new(.from-right) { --from: 48px; animation: .3s ease-out .08s both vt-in, .42s var(--ease) both vt-slide; }
-::view-transition-new(.from-left) { --from: -48px; animation: .3s ease-out .08s both vt-in, .42s var(--ease) both vt-slide; }
+/* prev/next (components/glide.ts): both photos stay opaque and move together, the old one fully off
+   screen, the new one in from just past the edge (50vw + half its own width) */
+::view-transition-old(glide-out), ::view-transition-new(glide-in) { animation: .72s var(--glide) both vt-slide; }
+html[data-glide="next"]::view-transition-old(glide-out) { --to: calc(-50vw - 50%); }
+html[data-glide="next"]::view-transition-new(glide-in) { --from: calc(50vw + 50%); }
+html[data-glide="prev"]::view-transition-old(glide-out) { --to: calc(50vw + 50%); }
+html[data-glide="prev"]::view-transition-new(glide-in) { --from: calc(-50vw - 50%); }
 
 @media (max-width: 700px) {
   .select-bar { gap: 16px; padding: 0 14px; bottom: 16px; }
