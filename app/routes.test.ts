@@ -10,6 +10,7 @@ const media = await import('./media/[slug]/[id]/[size]/route')
 const download = await import('./download/[slug]/[id]/route')
 const pingRoute = await import('./api/ping/route')
 const robots = (await import('./robots')).default
+const manifest = (await import('./manifest')).default
 
 const params = <T>(p: T) => ({ params: Promise.resolve(p) })
 
@@ -52,5 +53,16 @@ describe('robots', () => {
     const rules = robots().rules
     const disallow = [rules].flat()[0].disallow
     expect(disallow).toEqual(expect.arrayContaining(['/t/', '/login', '/media/', '/download/']))
+  })
+})
+
+describe('manifest', () => {
+  it('opens as a standalone app, at the page that was saved', () => {
+    const m = manifest()
+    expect(m.display).toBe('standalone')
+    expect(m.name).toBe('shoots')
+    // a saved share link must open itself, not the front page
+    expect(m.start_url).toBeUndefined()
+    expect(m.icons?.length).toBeGreaterThan(0)
   })
 })
