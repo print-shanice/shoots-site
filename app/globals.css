@@ -239,7 +239,7 @@ html.leaving .page .frame img { transition-property: transform; }
 .strip-wrap .scrub { transition: opacity .7s ease .45s; }
 .hydrated .strip-wrap:not(.in) .scrub { opacity: 0; transition: none; }
 
-.instant [data-reveal], .instant [data-reveal] * { transition: none !important; }
+.instant [data-reveal], .instant [data-reveal] *, [data-reveal].settle, [data-reveal].settle * { transition: none !important; }
 
 /* view transitions: short root crossfade; photos morph between pages */
 ::view-transition { pointer-events: none; }

@@ -3,14 +3,25 @@
 import { useEffect } from 'react'
 import { PAGE_EVENT, READY_EVENT, pageIsLive } from './Curtain'
 
+// A touch fling outruns the rise, leaving blank rows on screen. On touch screens only what is in view
+// when the page shows animates; everything else is shown without a transition.
+const TOUCH = '(hover: none) and (pointer: coarse)'
+
+function settle(el: Element) {
+  el.classList.add('settle', 'in')
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('settle')))
+}
+
 /** Adds .in to [data-reveal] elements as they enter the viewport. Waits for the loader and for hydration (pageIsLive). */
 export default function Reveals() {
   useEffect(() => {
+    const touch = window.matchMedia(TOUCH).matches
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (!e.isIntersecting) continue
-          e.target.classList.add('in')
+          if (e.isIntersecting) e.target.classList.add('in')
+          else if (touch) settle(e.target)
+          else continue
           io.unobserve(e.target)
         }
       },

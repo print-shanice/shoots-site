@@ -1,0 +1,17 @@
+import { expect, test } from '@playwright/test'
+import { open } from './helpers'
+
+test.use({ viewport: { width: 390, height: 560 }, hasTouch: true, isMobile: true })
+
+test('rows below the fold are already shown on a touch screen', async ({ page }) => {
+  await open(page, '/trip/alps-2026')
+  const below = await page.locator('.rows .row').evaluateAll((rs) =>
+    rs.flatMap((r, i) => (r.getBoundingClientRect().top > window.innerHeight ? [i] : [])),
+  )
+  expect(below.length).toBeGreaterThan(0)
+  await expect.poll(() => page.locator('.rows .row:not(.in)').count()).toBe(0)
+  // a fling lands on rows that are fully there, not mid-fade
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const opacities = await page.locator('.rows .row').evaluateAll((rs, ids) => ids.map((i) => getComputedStyle(rs[i]).opacity), below)
+  expect(opacities).toEqual(below.map(() => '1'))
+})
