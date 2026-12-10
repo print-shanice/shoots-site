@@ -30,6 +30,12 @@ describe('linkFor', () => {
     expect(linkFor(t, undefined)).toBeUndefined()
     expect(linkFor(t, '')).toBeUndefined()
   })
+
+  it('stops opening a link once it has ended', () => {
+    const t = trip({ links: [link({ expires: new Date(Date.now() - 1000).toISOString() })] })
+    expect(linkFor(t, 'tok123')).toBeUndefined()
+    expect(canSee({ ...t, visibility: 'private' }, { owner: false, token: 'tok123' })).toBe(false)
+  })
 })
 
 describe('shownPhotos', () => {

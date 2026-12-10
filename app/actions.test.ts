@@ -64,6 +64,7 @@ describe('owner check', () => {
     ['setLinkDownloads', () => actions.setLinkDownloads('alps-2026', 'l1', true)],
     ['setLinkPhotos', () => actions.setLinkPhotos('alps-2026', 'l1', ['a'], true)],
     ['newLinkAddress', () => actions.newLinkAddress('alps-2026', 'l1')],
+    ['extendLink', () => actions.extendLink('alps-2026', 'l1')],
     ['deleteLink', () => actions.deleteLink('alps-2026', 'l1')],
     ['setDownloads', () => actions.setDownloads('alps-2026', true)],
     ['setPlaces', () => actions.setPlaces('alps-2026', 'x')],
@@ -163,6 +164,15 @@ describe('share links', () => {
     store.getTrip.mockResolvedValue(null)
     await actions.setLinkPhotos('nope', 'l1', ['a'], true)
     expect(store.setLinkPhotos).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives a link another week', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 10, 12) })
+    store.getTrip.mockResolvedValue(trip({ links: [link({ expires: '2026-12-12T12:00:00.000Z' })] }))
+    await actions.extendLink('alps-2026', 'l1')
+    expect(store.updateLink).toHaveBeenCalledWith('alps-2026', 'l1', { expires: '2026-12-19T12:00:00.000Z' })
+    await actions.extendLink('alps-2026', 'nope')
+    expect(store.updateLink).toHaveBeenCalledTimes(1)
   })
 
   it('changes the address and deletes', async () => {

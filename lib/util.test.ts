@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byName, linkEnd, newPassword, newToken, safeEqual, slugify } from './util'
+import { byName, newPassword, newToken, safeEqual, slugify } from './util'
 import { WORDS } from './words'
 
 describe('slugify', () => {
@@ -38,12 +38,6 @@ describe('newPassword', () => {
   it('draws from 256 distinct lowercase words', () => {
     expect(new Set(WORDS).size).toBe(256)
     expect(WORDS.every((w) => /^[a-z]+$/.test(w))).toBe(true)
-  })
-})
-
-describe('linkEnd', () => {
-  it('is a week after the given time', () => {
-    expect(linkEnd(Date.UTC(2026, 11, 10, 12))).toBe('2026-12-17T12:00:00.000Z')
   })
 })
 

@@ -7,6 +7,7 @@ import { linkFor } from '@/lib/access'
 import { store } from '@/lib/store'
 import type { Visibility } from '@/lib/types'
 import { safeEqual } from '@/lib/util'
+import { extendedEnd } from '@/lib/ends'
 
 async function mustOwn() {
   if (!(await isOwner())) throw new Error('sign in first')
@@ -134,6 +135,14 @@ export async function setLinkPhotos(slug: string, id: string, ids: string[], inc
 export async function newLinkAddress(slug: string, id: string) {
   await mustOwn()
   await store.updateLink(slug, id, { newToken: true })
+  refresh()
+}
+
+export async function extendLink(slug: string, id: string) {
+  await mustOwn()
+  const link = (await store.getTrip(slug))?.links.find((l) => l.id === id)
+  if (!link) return
+  await store.updateLink(slug, id, { expires: extendedEnd(link.expires) })
   refresh()
 }
 

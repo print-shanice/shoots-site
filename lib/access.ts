@@ -1,12 +1,14 @@
 import type { Photo, ShareLink, Size, Trip } from './types'
 import { SCREEN_SIZES } from './types'
 import { safeEqual } from './util'
+import { linkEnded } from './ends'
 
 export interface Viewer { owner: boolean; token?: string }
 
+/** The link a token opens. Links stop working once they end. */
 export function linkFor(trip: Trip, token: string | undefined): ShareLink | undefined {
   if (!token) return undefined
-  return trip.links.find((l) => safeEqual(l.token, token))
+  return trip.links.find((l) => safeEqual(l.token, token) && !linkEnded(l.expires))
 }
 
 export function canSee(trip: Trip, v: Viewer): boolean {

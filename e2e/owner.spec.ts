@@ -1,3 +1,5 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { OWNER_STATE, SHARE_TOKEN, open, unlock } from './helpers'
 
@@ -15,6 +17,14 @@ const linkVisitor = async (browser: Browser) => {
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
   await unlock(await context.newPage())
   return context
+}
+
+// sets when the friends link ends, straight in the server's saved settings
+const SITE = path.resolve('.e2e/site.json')
+const endFriends = async (expires: string) => {
+  const s = JSON.parse(await readFile(SITE, 'utf8'))
+  s.trips['korea-2025'].links[0].expires = expires
+  await writeFile(SITE, JSON.stringify(s, null, 2))
 }
 
 const tile = (page: Page, i: number) => page.locator('.rows .tile').nth(i)
@@ -119,6 +129,32 @@ test('a share link has its own photos and downloads', async ({ page, browser }) 
   await downloads.check()
   await expect.poll(() => status(dl)).toBe(200)
   await friend.close()
+})
+
+test('an ended link stops working until it gets 7 more days', async ({ page, browser }) => {
+  const friend = await linkVisitor(browser)
+  const status = async (p: string) => (await friend.request.get(p)).status()
+  const k01 = `/media/korea-2025/k01/640?k=${SHARE_TOKEN}`
+  try {
+    await endFriends('2026-01-01T12:00:00.000Z')
+    await expect.poll(() => status(`/t/${SHARE_TOKEN}`)).toBe(404)
+    expect(await status(k01)).toBe(404)
+
+    await open(page, '/trip/korea-2025')
+    await expect(lens(page, 'friends')).toHaveText(/friends\s*ended/)
+    await lens(page, 'friends').click()
+    const more = page.locator('.link-more')
+    await expect(more.getByText('ended 1 jan')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'copy link' })).toHaveCount(0)
+    await more.getByRole('button', { name: '7 more days' }).click()
+    await expect(more.getByText(/^ends \d+ \w+$/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'copy link' })).toBeVisible()
+    await expect.poll(() => status(k01)).toBe(200)
+    expect(await status(`/t/${SHARE_TOKEN}`)).toBe(200)
+  } finally {
+    await endFriends('2999-01-01T00:00:00.000Z')
+    await friend.close()
+  }
 })
 
 test('make, name, readdress and delete a link', async ({ page, context, request }) => {

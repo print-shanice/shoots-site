@@ -5,7 +5,8 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import type { LinkPatch, Photo, PhotoPatch, ShareLink, Size, Store, Trip, TripPatch, Visibility } from '../types'
 import { SCREEN_SIZES } from '../types'
-import { byName, linkEnd, newPassword, newToken, slugify } from '../util'
+import { byName, newPassword, newToken, slugify } from '../util'
+import { linkEnd } from '../ends'
 import { extension, probe, renderAll } from '../images'
 
 const ROOT = process.env.SHOOTS_DIR || path.resolve(/*turbopackIgnore: true*/ process.cwd(), '..')

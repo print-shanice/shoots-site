@@ -20,14 +20,6 @@ export function newPassword(): string {
   return `${word()}-${word()}-${word()}-${randomInt(10, 100)}`
 }
 
-export const LINK_DAYS = 7
-const DAY = 24 * 60 * 60 * 1000
-
-/** When a link made or extended at `from` stops working. */
-export function linkEnd(from = Date.now()): string {
-  return new Date(from + LINK_DAYS * DAY).toISOString()
-}
-
 export function safeEqual(a: string, b: string): boolean {
   const x = createHash('sha256').update(a).digest()
   const y = createHash('sha256').update(b).digest()

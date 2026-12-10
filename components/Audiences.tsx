@@ -3,8 +3,9 @@
 import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
 import Rows, { type RowsMode } from './Rows'
 import {
-  createLink, deleteLink, newLinkAddress, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos, setVisibility,
+  createLink, deleteLink, extendLink, newLinkAddress, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos, setVisibility,
 } from '@/app/actions'
+import { extendedEnd, linkEnded } from '@/lib/ends'
 import type { PhotoProps } from '@/lib/access'
 import type { ShareLink, Visibility } from '@/lib/types'
 
@@ -25,6 +26,7 @@ type Change =
   | { kind: 'downloads'; key: string; on: boolean }
   | { kind: 'name'; id: string; name: string }
   | { kind: 'delete'; id: string }
+  | { kind: 'expires'; id: string; expires: string }
 
 function reduce(m: Model, c: Change): Model {
   switch (c.kind) {
@@ -37,6 +39,7 @@ function reduce(m: Model, c: Change): Model {
     case 'downloads': return { ...m, downloads: { ...m.downloads, [c.key]: c.on } }
     case 'name': return { ...m, links: m.links.map((l) => (l.id === c.id ? { ...l, name: c.name } : l)) }
     case 'delete': return { ...m, links: m.links.filter((l) => l.id !== c.id) }
+    case 'expires': return { ...m, links: m.links.map((l) => (l.id === c.id ? { ...l, expires: c.expires } : l)) }
   }
 }
 
@@ -168,6 +171,10 @@ export default function Audiences({
     go(ME)
     act({ kind: 'delete', id }, () => deleteLink(slug, id))
   }
+  const extend = () => {
+    const id = current
+    act({ kind: 'expires', id, expires: extendedEnd(link!.expires) }, () => extendLink(slug, id))
+  }
   const copy = async () => {
     const path = link ? `/t/${link.token}` : `/trip/${slug}`
     await navigator.clipboard.writeText(window.location.origin + path)
@@ -178,7 +185,8 @@ export default function Audiences({
   const shown = useMemo(() => (current === ME || mode === 'pick' ? photos : photos.filter((p) => chosen.has(p.id))), [photos, current, mode, chosen])
   const rowsMode: RowsMode = current === ME ? 'me' : mode === 'pick' ? 'pick' : 'view'
   const everyone = current === EVERYONE
-  const copyable = !everyone || m.vis === 'public'
+  const ended = !!link && linkEnded(link.expires)
+  const copyable = everyone ? m.vis === 'public' : !ended
   const dl = m.downloads[current] ?? false
 
   const seg = (on: boolean, onClick: () => void, children: React.ReactNode) => (
@@ -187,6 +195,12 @@ export default function Audiences({
   const copyBtn = copyable && <button type="button" className="fill-btn" onClick={copy}>{copied ? 'copied' : 'copy link'}</button>
   const addressBtn = <button type="button" className="text-btn" onClick={changeAddress}>{confirm === 'address' ? 'old address stops working. confirm' : 'change address'}</button>
   const deleteBtn = <button type="button" className="text-btn" onClick={remove}>{confirm === 'delete' ? 'link stops working. confirm' : 'delete link'}</button>
+  const ends = link && (
+    <>
+      <span className="grey" suppressHydrationWarning>{ended ? 'ended' : 'ends'} {day(link.expires)}</span>
+      <button type="button" className="text-btn" onClick={extend}>7 more days</button>
+    </>
+  )
   const front = (
     <label className="check">
       <input type="checkbox" checked={m.vis === 'public'} onChange={(e) => setFront(e.target.checked)} /> on the front page
@@ -201,11 +215,14 @@ export default function Audiences({
           <div className="lenses" role="group" aria-label="who sees it">
             {seg(current === ME, () => go(ME), <>me <span className="n">{photos.length}</span></>)}
             {seg(everyone, () => go(EVERYONE), <><span className={`dot ${m.vis}`} aria-hidden="true" />everyone <span className="n">{m.sets[EVERYONE].size}</span></>)}
-            {m.links.map((l) => (
-              <button key={l.id} type="button" className="seg" aria-pressed={current === l.id} onClick={() => go(l.id)}>
-                <span className="dot link" aria-hidden="true" />{l.name} <span className="n">{m.sets[l.id]?.size ?? 0}</span>
-              </button>
-            ))}
+            {m.links.map((l) => {
+              const over = linkEnded(l.expires)
+              return (
+                <button key={l.id} type="button" className="seg" aria-pressed={current === l.id} onClick={() => go(l.id)}>
+                  <span className={`dot ${over ? 'ended' : 'link'}`} aria-hidden="true" />{l.name} <span className={over ? 'n over' : 'n'} suppressHydrationWarning>{over ? 'ended' : m.sets[l.id]?.size ?? 0}</span>
+                </button>
+              )
+            })}
             <button type="button" className="text-btn" onClick={add}>+ new link</button>
           </div>
           <div className="end">
@@ -232,6 +249,7 @@ export default function Audiences({
             )}
           </div>
         </div>
+        {link && <div className="link-more"><span className="pair">{ends}</span></div>}
       </header>
       <div key={`${current}:${mode}`} className={swapped ? 'view-swap' : undefined}>
         <Rows slug={slug} photos={shown} mode={rowsMode} chosen={chosen} onPick={pick} reveal={!swapped} />
@@ -258,6 +276,7 @@ export default function Audiences({
               <>
                 <label className="sheet-label" htmlFor="link-name">link name</label>
                 <NameInput ref={sheetName} id="link-name" className="sheet-name" value={link!.name} onSave={rename} />
+                <div className="line split">{ends}</div>
                 <div className="line">{addressBtn}</div>
                 <div className="line">{deleteBtn}</div>
               </>
@@ -269,6 +288,8 @@ export default function Audiences({
     </>
   )
 }
+
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toLowerCase()
 
 function NameInput({ value, onSave, className, id, ref }: { value: string; onSave: (v: string) => void; className: string; id?: string; ref?: React.Ref<HTMLInputElement> }) {
   const [text, setText] = useState(value)

@@ -3,7 +3,8 @@
 // bucket at <trip>/<id>/<version>/<size>.<ext> and are streamed after an access check.
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import type { Photo, ShareLink, Size, Store, Trip } from '../types'
-import { linkEnd, newPassword, newToken } from '../util'
+import { newPassword, newToken } from '../util'
+import { linkEnd } from '../ends'
 import { extension } from '../images'
 
 let client: SupabaseClient | null = null
