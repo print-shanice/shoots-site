@@ -254,9 +254,48 @@ test('places are saved', async ({ page }) => {
   }).toBe('')
 })
 
+const rename = async (page: Page, name: string) => {
+  const field = page.getByRole('textbox', { name: 'trip name' })
+  await field.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  if (name) await page.keyboard.type(name)
+  else await page.keyboard.press('Delete')
+  await page.keyboard.press('Enter')
+}
+
+test('a trip can be renamed in place', async ({ page }) => {
+  await open(page, '/trip/korea-2025')
+  await rename(page, 'seoul')
+  await expect.poll(async () => {
+    await open(page, '/')
+    return page.getByRole('link', { name: 'seoul', exact: true }).getAttribute('href')
+  }).toBe('/trip/korea-2025')
+  await open(page, '/trip/korea-2025')
+  await expect(page.getByRole('textbox', { name: 'trip name' })).toHaveText('seoul')
+  await rename(page, 'korea 2025')
+  await expect.poll(async () => {
+    await page.reload()
+    return page.getByRole('textbox', { name: 'trip name' }).textContent()
+  }).toBe('korea 2025')
+})
+
+test('esc and an empty name keep the old name', async ({ page }) => {
+  await open(page, '/trip/korea-2025')
+  const field = page.getByRole('textbox', { name: 'trip name' })
+  await field.click()
+  await page.keyboard.type('x')
+  await page.keyboard.press('Escape')
+  await expect(field).toHaveText('korea 2025')
+  await rename(page, '')
+  await expect(field).toHaveText('korea 2025')
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'trip name' })).toHaveText('korea 2025')
+})
+
 test('share links show the visitor view, even when signed in', async ({ page }) => {
   await unlock(page)
   await expect(page.getByRole('heading', { name: 'korea 2025' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'trip name' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'copy link' })).toHaveCount(0)
   await expect(page.locator('.tick')).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'who sees it' })).toHaveCount(0)
