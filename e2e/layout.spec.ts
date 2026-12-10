@@ -40,3 +40,20 @@ for (const width of [1190, 390]) {
     })
   })
 }
+
+test('each strip photo fills its slot, no wider or narrower', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  await open(page, '/')
+  const slots = await page.locator('.strip > a').evaluateAll((as) =>
+    as.map((a) => {
+      const f = a.querySelector('.frame') as HTMLElement
+      const img = f.querySelector('img')!
+      return { link: (a as HTMLElement).offsetWidth, frame: f.offsetWidth, h: f.offsetHeight, ratio: Number(img.getAttribute('width')) / Number(img.getAttribute('height')) }
+    }),
+  )
+  expect(slots.length).toBeGreaterThan(0)
+  for (const s of slots) {
+    expect(Math.abs(s.link - s.frame)).toBeLessThanOrEqual(1)
+    expect(Math.abs(s.frame / s.h - s.ratio)).toBeLessThan(0.02)
+  }
+})

@@ -156,12 +156,13 @@ export default function Strip({ photos, name, first, id }: { photos: PhotoProps[
               onTouchStart={() => prefetch(p.href)}
               onFocus={() => prefetch(p.href)}
             >
+              {/* explicit width: iOS Safari sized links from aspect-ratio against a different viewport height */}
               <Frame
                 p={p}
                 sizes={`(max-width: 700px) ${Math.round(260 * ar)}px, ${Math.round(320 * ar)}px`}
                 eager
                 priority={first && i < 3}
-                style={{ height: 'var(--strip-h)', width: 'auto', aspectRatio: `${p.width} / ${p.height}` }}
+                style={{ height: 'var(--strip-h)', width: `calc(var(--strip-h) * ${p.width} / ${p.height})` }}
               />
             </Link>
           )
