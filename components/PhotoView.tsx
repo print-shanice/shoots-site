@@ -53,7 +53,7 @@ export default function PhotoView(p: Props) {
     else router.push(p.back, { scroll: false, transitionTypes: ['back', 'photo'] })
   }
 
-  // ←/→ navigate, Esc goes back; owner: h hide/show, c set cover, p edit place
+  // ←/→ navigate, Esc goes back; owner: h public on/off, c set cover, p edit place
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return
@@ -63,7 +63,7 @@ export default function PhotoView(p: Props) {
       else if (p.editable && e.key === 'h') {
         const next = !hidden
         setHiddenLocal(next)
-        if (!next) say('shown')
+        say(next ? 'not public' : 'public')
         start(() => setHidden(p.slug, p.photo.id, next))
       } else if (p.editable && e.key === 'c') {
         say('now the cover')
@@ -108,7 +108,6 @@ export default function PhotoView(p: Props) {
         <Link href={p.back} scroll={false} transitionTypes={['back', 'photo']} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goBack() }}>← {p.backLabel}</Link>
         <span className="topnav-end">
           {note.text && <span className="note" key={note.n} role="status">{note.text}</span>}
-          {p.editable && hidden && <span className="tag-inline">hidden</span>}
           {p.download && <a href={p.download} download>download</a>}
           <span className="grey"><span className="count-n">{p.position}</span> of {p.total}</span>
         </span>

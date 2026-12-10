@@ -16,6 +16,10 @@ const store = vi.hoisted(() => ({
   updateTrip: vi.fn(),
   updatePhoto: vi.fn(),
   updatePhotos: vi.fn(),
+  createLink: vi.fn(),
+  updateLink: vi.fn(),
+  setLinkPhotos: vi.fn(),
+  deleteLink: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => auth)
@@ -36,6 +40,7 @@ beforeEach(() => {
   auth.isOwner.mockImplementation(async () => auth.owner)
   auth.signInAllowed.mockImplementation(async () => ({ ok: auth.allowed, key: '1.2.3.4' }))
   store.getTrip.mockResolvedValue(trip())
+  store.createLink.mockImplementation(async (_: string, name: string) => ({ id: 'new', token: 't', name, downloads: false, photos: [] }))
 })
 
 afterEach(() => {
@@ -51,7 +56,12 @@ const form = (password: string) => {
 describe('owner check', () => {
   const calls: [string, () => Promise<unknown>][] = [
     ['setVisibility', () => actions.setVisibility('alps-2026', 'public')],
-    ['newLink', () => actions.newLink('alps-2026')],
+    ['createLink', () => actions.createLink('alps-2026')],
+    ['renameLink', () => actions.renameLink('alps-2026', 'l1', 'mum')],
+    ['setLinkDownloads', () => actions.setLinkDownloads('alps-2026', 'l1', true)],
+    ['setLinkPhotos', () => actions.setLinkPhotos('alps-2026', 'l1', ['a'], true)],
+    ['newLinkAddress', () => actions.newLinkAddress('alps-2026', 'l1')],
+    ['deleteLink', () => actions.deleteLink('alps-2026', 'l1')],
     ['setDownloads', () => actions.setDownloads('alps-2026', true)],
     ['setPlaces', () => actions.setPlaces('alps-2026', 'x')],
     ['setOrder', () => actions.setOrder('alps-2026', ['a'])],
@@ -67,6 +77,7 @@ describe('owner check', () => {
     expect(store.updateTrip).not.toHaveBeenCalled()
     expect(store.updatePhoto).not.toHaveBeenCalled()
     expect(store.updatePhotos).not.toHaveBeenCalled()
+    for (const f of [store.createLink, store.updateLink, store.setLinkPhotos, store.deleteLink]) expect(f).not.toHaveBeenCalled()
   })
 
   it.each(calls)('%s saves and refreshes for the owner', async (_, call) => {
@@ -79,8 +90,10 @@ describe('input validation', () => {
   it('only accepts known visibilities', async () => {
     await actions.setVisibility('alps-2026', 'everyone' as never)
     expect(store.updateTrip).not.toHaveBeenCalled()
-    await actions.setVisibility('alps-2026', 'link')
-    expect(store.updateTrip).toHaveBeenCalledWith('alps-2026', { visibility: 'link' })
+    await actions.setVisibility('alps-2026', 'link' as never)
+    expect(store.updateTrip).not.toHaveBeenCalled()
+    await actions.setVisibility('alps-2026', 'private')
+    expect(store.updateTrip).toHaveBeenCalledWith('alps-2026', { visibility: 'private' })
   })
 
   it('treats anything but true as false for flags', async () => {
@@ -88,6 +101,8 @@ describe('input validation', () => {
     expect(store.updateTrip).toHaveBeenLastCalledWith('alps-2026', { downloads: false })
     await actions.setHidden('alps-2026', 'a', 1 as never)
     expect(store.updatePhoto).toHaveBeenLastCalledWith('alps-2026', 'a', { hidden: false })
+    await actions.setLinkDownloads('alps-2026', 'l1', 'yes' as never)
+    expect(store.updateLink).toHaveBeenLastCalledWith('alps-2026', 'l1', { downloads: false })
   })
 
   it('caps text lengths', async () => {
@@ -95,6 +110,13 @@ describe('input validation', () => {
     expect(store.updateTrip.mock.lastCall![1].places).toHaveLength(200)
     await actions.setPhotoPlace('alps-2026', 'a', 'p'.repeat(500))
     expect(store.updatePhoto.mock.lastCall![2].place).toHaveLength(120)
+    await actions.renameLink('alps-2026', 'l1', 'n'.repeat(500))
+    expect(store.updateLink.mock.lastCall![2].name).toHaveLength(60)
+  })
+
+  it('keeps a link name when the new one is blank', async () => {
+    await actions.renameLink('alps-2026', 'l1', '   ')
+    expect(store.updateLink).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -104,8 +126,47 @@ describe('input validation', () => {
   ])('ignores id lists that are %s', async (_, ids) => {
     await actions.setOrder('alps-2026', ids)
     await actions.setHiddenMany('alps-2026', ids, true)
+    await actions.setLinkPhotos('alps-2026', 'l1', ids, true)
     expect(store.updateTrip).not.toHaveBeenCalled()
     expect(store.updatePhotos).not.toHaveBeenCalled()
+    expect(store.setLinkPhotos).not.toHaveBeenCalled()
+  })
+})
+
+describe('share links', () => {
+  it('makes a new link with a name not yet used, and returns its id', async () => {
+    store.getTrip.mockResolvedValue(trip({ links: [] }))
+    expect(await actions.createLink('alps-2026')).toBe('new')
+    expect(store.createLink).toHaveBeenLastCalledWith('alps-2026', 'new link')
+    store.getTrip.mockResolvedValue(trip({ links: [{ id: 'x', token: 'x', name: 'new link', downloads: false, photos: [] }] }))
+    await actions.createLink('alps-2026')
+    expect(store.createLink).toHaveBeenLastCalledWith('alps-2026', 'new link 2')
+  })
+
+  it('stops at 50 links and ignores unknown trips', async () => {
+    const links = Array.from({ length: 50 }, (_, i) => ({ id: `${i}`, token: `${i}`, name: `${i}`, downloads: false, photos: [] }))
+    store.getTrip.mockResolvedValue(trip({ links }))
+    expect(await actions.createLink('alps-2026')).toBeNull()
+    store.getTrip.mockResolvedValue(null)
+    expect(await actions.createLink('nope')).toBeNull()
+    expect(store.createLink).not.toHaveBeenCalled()
+  })
+
+  it('only adds photos of this trip', async () => {
+    await actions.setLinkPhotos('alps-2026', 'l1', ['c', 'elsewhere', 'a'], true)
+    expect(store.setLinkPhotos).toHaveBeenCalledWith('alps-2026', 'l1', ['c', 'a'], true)
+    await actions.setLinkPhotos('alps-2026', 'l1', ['b'], 'yes' as never)
+    expect(store.setLinkPhotos).toHaveBeenLastCalledWith('alps-2026', 'l1', ['b'], false)
+    store.getTrip.mockResolvedValue(null)
+    await actions.setLinkPhotos('nope', 'l1', ['a'], true)
+    expect(store.setLinkPhotos).toHaveBeenCalledTimes(2)
+  })
+
+  it('changes the address and deletes', async () => {
+    await actions.newLinkAddress('alps-2026', 'l1')
+    expect(store.updateLink).toHaveBeenCalledWith('alps-2026', 'l1', { newToken: true })
+    await actions.deleteLink('alps-2026', 'l1')
+    expect(store.deleteLink).toHaveBeenCalledWith('alps-2026', 'l1')
   })
 })
 

@@ -2,7 +2,7 @@
 
 a photography portfolio, organised by trip. photos are read from a local folder in development and from supabase storage in production.
 
-visitors see public trips. link-only trips are shared through a private link, and private trips are only visible when signed in.
+visitors see public trips. any trip can also have share links, each with its own photos and download setting.
 
 ## stack
 
@@ -32,7 +32,7 @@ unit tests sit next to the code they cover (`*.test.ts`). browser tests are in `
 
 ## admin
 
-when signed in, each trip can be public, link-only or private, and photos can be reordered, hidden, given a place and set as the cover. several photos can be selected at once (shift-click / ⌘-click). in the photo view: `h` hide, `c` set cover, `p` edit place.
+when signed in, a trip page shows every photo, and switches to what everyone or a share link sees: pick photos for it (shift-click for a range) or preview it. photos can be reordered, given a place and set as the cover. in the photo view: `h` public on/off, `c` set cover, `p` edit place.
 
 ## deployment
 

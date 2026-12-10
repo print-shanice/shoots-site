@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { open } from './helpers'
+import { OWNER_STATE, open } from './helpers'
 
 test.use({ viewport: { width: 390, height: 560 }, hasTouch: true, isMobile: true })
 
@@ -71,4 +71,33 @@ test('the home-screen app keeps the page clear of the status bar blur', async ({
   expect(await page.locator('.mast').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(40)
   await open(page, '/trip/alps-2026/a01')
   expect(await page.locator('.viewer .topnav').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(40)
+})
+
+test.describe('signed in', () => {
+  test.use({ storageState: OWNER_STATE })
+
+  test('picking on a phone: more photos to a row, a bar and a sheet', async ({ page }) => {
+    await open(page, '/trip/alps-2026')
+    const perRow = () => page.locator('.rows .row').first().evaluate((r) => r.querySelectorAll('.tile').length)
+    expect(await perRow()).toBe(1)
+    await expect(page.getByRole('toolbar', { name: 'everyone' })).toHaveCount(0)
+
+    await page.getByRole('group', { name: 'who sees it' }).getByRole('button', { name: /^everyone/ }).click()
+    expect(await perRow()).toBeGreaterThanOrEqual(2)
+    const bar = page.getByRole('toolbar', { name: 'everyone' })
+    await expect(bar.getByRole('checkbox', { name: 'downloads' })).toBeChecked()
+    await expect(bar.getByRole('button', { name: 'copy link' })).toBeVisible()
+    await expect(page.getByText('7 of 8')).toBeVisible()
+
+    // preview is the visitor layout
+    await page.getByRole('button', { name: 'preview' }).click()
+    expect(await perRow()).toBe(1)
+
+    const sheet = page.getByRole('dialog', { name: 'everyone' })
+    await expect(sheet.getByRole('checkbox', { name: 'on the front page' })).toBeHidden()
+    await bar.getByRole('button', { name: 'settings' }).click()
+    await expect(sheet.getByRole('checkbox', { name: 'on the front page' })).toBeChecked()
+    await sheet.getByRole('button', { name: 'done' }).click()
+    await expect(sheet).toHaveAttribute('inert', '')
+  })
 })

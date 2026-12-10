@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Trip } from './types'
-import { photo, trip } from '@/test/fixtures'
+import { link, photo, trip } from '@/test/fixtures'
 
 const state = vi.hoisted(() => ({ trip: null as Trip | null, owner: false }))
 
@@ -44,15 +44,28 @@ describe('servePhoto access', () => {
     expect(res.headers.get('cache-control')).toBe('no-store')
   })
 
-  it('needs the right token for link-only trips', async () => {
-    state.trip!.visibility = 'link'
+  it('serves a link its photos, hidden or on a private trip', async () => {
+    state.trip!.visibility = 'private'
     expect((await get('/media/alps-2026/a/640')).status).toBe(404)
     expect((await get('/media/alps-2026/a/640?k=wrong')).status).toBe(404)
     expect((await get('/media/alps-2026/a/640?k=tok123')).status).toBe(200)
+    expect((await get('/media/alps-2026/b/640?k=tok123')).status).toBe(200)
   })
 
-  it('never serves private trips to visitors, even with the token', async () => {
+  it('404s photos that are not in the link', async () => {
+    state.trip = trip({ visibility: 'private', photos: [photo('a'), photo('b', { hidden: true }), photo('c')], links: [link({ photos: ['a'] })] })
+    expect((await get('/media/alps-2026/b/640?k=tok123')).status).toBe(404)
+    expect((await get('/media/alps-2026/c/640?k=tok123')).status).toBe(404)
+  })
+
+  it('does not take a token from another trip', async () => {
+    state.trip = trip({ visibility: 'private', links: [link({ token: 'mine' })] })
+    expect((await get('/media/alps-2026/a/640?k=tok123')).status).toBe(404)
+  })
+
+  it('never serves private trips to visitors without a link', async () => {
     state.trip!.visibility = 'private'
+    state.trip!.links = []
     expect((await get('/media/alps-2026/a/640?k=tok123')).status).toBe(404)
   })
 
@@ -79,6 +92,21 @@ describe('servePhoto downloads', () => {
     expect(res.headers.get('content-disposition')).toBe('attachment; filename="alps-2026-a.jpg"')
   })
 
+  it('follows the link for link holders', async () => {
+    state.trip!.downloads = true
+    expect((await get('/download/alps-2026/b?k=tok123', 'dl')).status).toBe(404)
+    state.trip!.downloads = false
+    state.trip!.links = [link({ downloads: true })]
+    expect((await get('/download/alps-2026/b?k=tok123', 'dl')).status).toBe(200)
+    // a public photo still downloads through the link when the link allows it
+    expect((await get('/download/alps-2026/a?k=tok123', 'dl')).status).toBe(200)
+  })
+
+  it('lets a public photo download publicly even when the link does not allow it', async () => {
+    state.trip!.downloads = true
+    expect((await get('/download/alps-2026/a?k=tok123', 'dl')).status).toBe(200)
+  })
+
   it('lets the owner download with downloads off', async () => {
     state.owner = true
     state.trip!.visibility = 'private'
@@ -100,7 +128,7 @@ describe('servePhoto caching', () => {
   })
 
   it('keeps restricted photos out of shared caches', async () => {
-    state.trip!.visibility = 'link'
+    state.trip!.visibility = 'private'
     const res = await get('/media/alps-2026/a/640?v=v1&k=tok123')
     expect(res.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
     expect(res.headers.get('vercel-cdn-cache-control')).toBeNull()

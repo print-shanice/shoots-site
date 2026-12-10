@@ -1,0 +1,285 @@
+'use client'
+
+import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
+import Rows, { type RowsMode } from './Rows'
+import {
+  createLink, deleteLink, newLinkAddress, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos, setVisibility,
+} from '@/app/actions'
+import type { PhotoProps } from '@/lib/access'
+import type { ShareLink, Visibility } from '@/lib/types'
+
+const ME = 'me'
+const NONE: ReadonlySet<string> = new Set()
+const EVERYONE = 'everyone'
+type Mode = 'pick' | 'preview'
+
+interface Model {
+  vis: Visibility
+  downloads: Record<string, boolean> // everyone and each link id
+  sets: Record<string, ReadonlySet<string>>
+  links: ShareLink[]
+}
+type Change =
+  | { kind: 'pick'; key: string; ids: string[]; on: boolean }
+  | { kind: 'vis'; vis: Visibility }
+  | { kind: 'downloads'; key: string; on: boolean }
+  | { kind: 'name'; id: string; name: string }
+  | { kind: 'delete'; id: string }
+
+function reduce(m: Model, c: Change): Model {
+  switch (c.kind) {
+    case 'pick': {
+      const s = new Set(m.sets[c.key])
+      for (const id of c.ids) if (c.on) s.add(id); else s.delete(id)
+      return { ...m, sets: { ...m.sets, [c.key]: s } }
+    }
+    case 'vis': return { ...m, vis: c.vis }
+    case 'downloads': return { ...m, downloads: { ...m.downloads, [c.key]: c.on } }
+    case 'name': return { ...m, links: m.links.map((l) => (l.id === c.id ? { ...l, name: c.name } : l)) }
+    case 'delete': return { ...m, links: m.links.filter((l) => l.id !== c.id) }
+  }
+}
+
+/** Owner trip page: who sees what. "me" is every photo; "everyone" and each share link can be picked
+ *  photo by photo or previewed exactly as that audience sees it. */
+export default function Audiences({
+  slug, title, photos, visibility, downloads, links,
+}: {
+  slug: string; title: React.ReactNode; photos: PhotoProps[]; visibility: Visibility; downloads: boolean; links: ShareLink[]
+}) {
+  const base = useMemo<Model>(() => ({
+    vis: visibility,
+    downloads: { [EVERYONE]: downloads, ...Object.fromEntries(links.map((l) => [l.id, l.downloads])) },
+    sets: { [EVERYONE]: new Set(photos.filter((p) => !p.hidden).map((p) => p.id)), ...Object.fromEntries(links.map((l) => [l.id, new Set(l.photos)])) },
+    links,
+  }), [photos, visibility, downloads, links])
+  const [m, apply] = useOptimistic(base, reduce)
+  const [lens, setLens] = useState(ME)
+  const [mode, setMode] = useState<Mode>('pick')
+  const [swapped, setSwapped] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [confirm, setConfirm] = useState<'address' | 'delete' | null>(null)
+  const [focusName, setFocusName] = useState(false)
+  const anchor = useRef<number | null>(null)
+  const inlineName = useRef<HTMLInputElement>(null)
+  const sheetName = useRef<HTMLInputElement>(null)
+  const memory = `shoots:audience:${slug}`
+
+  const link = m.links.find((l) => l.id === lens)
+  const current = lens === EVERYONE || link ? lens : ME
+  const chosen = m.sets[current] ?? NONE
+
+  // come back to the same view after opening a photo
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(memory) ?? 'null')
+      if (saved?.lens) { setLens(saved.lens); setMode(saved.mode === 'preview' ? 'preview' : 'pick') }
+    } catch {}
+  }, [memory])
+  useEffect(() => {
+    try { sessionStorage.setItem(memory, JSON.stringify({ lens: current, mode })) } catch {}
+  }, [memory, current, mode])
+
+  useEffect(() => {
+    if (!confirm) return
+    const t = setTimeout(() => setConfirm(null), 4000)
+    return () => clearTimeout(t)
+  }, [confirm])
+
+  useEffect(() => {
+    if (!sheet) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setSheet(false) } }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [sheet])
+
+  // a new link: name it first
+  useEffect(() => {
+    if (!focusName || !link) return
+    setFocusName(false)
+    const el = window.matchMedia('(max-width: 700px)').matches ? sheetName.current : inlineName.current
+    el?.focus()
+    el?.select()
+  }, [focusName, link])
+
+  const go = (next: string, nextMode: Mode = 'pick') => {
+    if (next === current && nextMode === mode) return
+    setLens(next)
+    setMode(nextMode)
+    setSwapped(true)
+    setConfirm(null)
+    anchor.current = null
+  }
+  const act = (c: Change, save: () => Promise<unknown>) => startTransition(async () => { apply(c); await save() })
+
+  const pick = (id: string, range: boolean) => {
+    const i = photos.findIndex((p) => p.id === id)
+    const on = !chosen.has(id)
+    let ids = [id]
+    if (range && anchor.current !== null) {
+      const [a, b] = [Math.min(anchor.current, i), Math.max(anchor.current, i)]
+      ids = photos.slice(a, b + 1).map((p) => p.id)
+    }
+    anchor.current = i
+    const key = current
+    act({ kind: 'pick', key, ids, on }, () => (key === EVERYONE ? setHiddenMany(slug, ids, !on) : setLinkPhotos(slug, key, ids, on)))
+  }
+  const setDl = (on: boolean) => {
+    const key = current
+    act({ kind: 'downloads', key, on }, () => (key === EVERYONE ? setDownloads(slug, on) : setLinkDownloads(slug, key, on)))
+  }
+  const setFront = (on: boolean) => {
+    const vis = on ? 'public' : 'private'
+    act({ kind: 'vis', vis }, () => setVisibility(slug, vis))
+  }
+  const rename = (name: string) => {
+    const id = current
+    act({ kind: 'name', id, name }, () => renameLink(slug, id, name))
+  }
+  const add = () => startTransition(async () => {
+    const id = await createLink(slug)
+    if (!id) return
+    startTransition(() => {
+      go(id)
+      setFocusName(true)
+      if (window.matchMedia('(max-width: 700px)').matches) setSheet(true)
+    })
+  })
+  const changeAddress = () => {
+    if (confirm !== 'address') return setConfirm('address')
+    setConfirm(null)
+    const id = current
+    startTransition(() => newLinkAddress(slug, id))
+  }
+  const remove = () => {
+    if (confirm !== 'delete') return setConfirm('delete')
+    const id = current
+    setConfirm(null)
+    setSheet(false)
+    go(ME)
+    act({ kind: 'delete', id }, () => deleteLink(slug, id))
+  }
+  const copy = async () => {
+    const path = link ? `/t/${link.token}` : `/trip/${slug}`
+    await navigator.clipboard.writeText(window.location.origin + path)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+
+  const shown = useMemo(() => (current === ME || mode === 'pick' ? photos : photos.filter((p) => chosen.has(p.id))), [photos, current, mode, chosen])
+  const rowsMode: RowsMode = current === ME ? 'me' : mode === 'pick' ? 'pick' : 'view'
+  const everyone = current === EVERYONE
+  const copyable = !everyone || m.vis === 'public'
+  const dl = m.downloads[current] ?? false
+
+  const seg = (on: boolean, onClick: () => void, children: React.ReactNode) => (
+    <button type="button" className="seg" aria-pressed={on} onClick={onClick}>{children}</button>
+  )
+  const copyBtn = copyable && <button type="button" className="fill-btn" onClick={copy}>{copied ? 'copied' : 'copy link'}</button>
+  const addressBtn = <button type="button" className="text-btn" onClick={changeAddress}>{confirm === 'address' ? 'old address stops working. confirm' : 'change address'}</button>
+  const deleteBtn = <button type="button" className="text-btn" onClick={remove}>{confirm === 'delete' ? 'link stops working. confirm' : 'delete link'}</button>
+  const front = (
+    <label className="check">
+      <input type="checkbox" checked={m.vis === 'public'} onChange={(e) => setFront(e.target.checked)} /> on the front page
+    </label>
+  )
+
+  return (
+    <>
+      <header className="trip-head" data-reveal>
+        {title}
+        <div className="controls audience">
+          <div className="lenses" role="group" aria-label="who sees it">
+            {seg(current === ME, () => go(ME), <>me <span className="n">{photos.length}</span></>)}
+            {seg(everyone, () => go(EVERYONE), <><span className={`dot ${m.vis}`} aria-hidden="true" />everyone <span className="n">{m.sets[EVERYONE].size}</span></>)}
+            {m.links.map((l) => (
+              <button key={l.id} type="button" className="seg" aria-pressed={current === l.id} onClick={() => go(l.id)}>
+                <span className="dot link" aria-hidden="true" />{l.name} <span className="n">{m.sets[l.id]?.size ?? 0}</span>
+              </button>
+            ))}
+            <button type="button" className="text-btn" onClick={add}>+ new link</button>
+          </div>
+          <div className="end">
+            {current === ME ? (
+              <span className="grey total">{photos.length} photos</span>
+            ) : (
+              <>
+                <div className="modes">
+                  {seg(mode === 'pick', () => go(current, 'pick'), 'pick')}
+                  {seg(mode === 'preview', () => go(current, 'preview'), 'preview')}
+                  <span className="grey count">{chosen.size} of {photos.length}</span>
+                </div>
+                <div className="inline">
+                  {everyone ? front : <NameInput ref={inlineName} className="name-input" value={link!.name} onSave={rename} />}
+                  <label className="check">
+                    <input type="checkbox" checked={dl} onChange={(e) => setDl(e.target.checked)} /> allow downloads
+                  </label>
+                  {!everyone && addressBtn}
+                  {!everyone && deleteBtn}
+                  {copyBtn}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+      <div key={`${current}:${mode}`} className={swapped ? 'view-swap' : undefined}>
+        <Rows slug={slug} photos={shown} mode={rowsMode} chosen={chosen} onPick={pick} reveal={!swapped} />
+        {current !== ME && mode === 'preview' && !shown.length && <p className="grey empty">nothing here yet</p>}
+      </div>
+      {current !== ME && (
+        <>
+          <div className="bar-space" />
+          <div className="audience-bar" role="toolbar" aria-label={everyone ? 'everyone' : link!.name}>
+            <label className="check">
+              <input type="checkbox" checked={dl} onChange={(e) => setDl(e.target.checked)} /> downloads
+            </label>
+            <button type="button" className="text-btn push" onClick={() => setSheet(true)}>{everyone ? 'settings' : 'edit link'}</button>
+            {copyBtn}
+          </div>
+          <div className={`shade${sheet ? ' on' : ''}`} onClick={() => { setSheet(false); setConfirm(null) }} />
+          <div className={`sheet${sheet ? ' on' : ''}`} role="dialog" aria-label={everyone ? 'everyone' : 'edit link'} inert={!sheet}>
+            {everyone ? (
+              <>
+                <div className="sheet-label">everyone</div>
+                <div className="line">{front}</div>
+              </>
+            ) : (
+              <>
+                <label className="sheet-label" htmlFor="link-name">link name</label>
+                <NameInput ref={sheetName} id="link-name" className="sheet-name" value={link!.name} onSave={rename} />
+                <div className="line">{addressBtn}</div>
+                <div className="line">{deleteBtn}</div>
+              </>
+            )}
+            <div className="foot"><button type="button" className="fill-btn" onClick={() => { setSheet(false); setConfirm(null) }}>done</button></div>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+function NameInput({ value, onSave, className, id, ref }: { value: string; onSave: (v: string) => void; className: string; id?: string; ref?: React.Ref<HTMLInputElement> }) {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  const save = () => {
+    const clean = text.trim()
+    if (clean && clean !== value) onSave(clean)
+    else setText(value)
+  }
+  return (
+    <input
+      ref={ref}
+      id={id}
+      className={className}
+      aria-label="link name"
+      value={text}
+      maxLength={60}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+    />
+  )
+}

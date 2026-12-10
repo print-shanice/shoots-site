@@ -1,9 +1,9 @@
 // Local store: reads trips from SHOOTS_DIR. Used when Supabase isn't configured.
 // A trip is a top-level folder (not starting with "_" or ".") containing JPEGs; RAW files are ignored.
-// Site settings (visibility, order, places, hidden) are stored in .data/site.json.
+// Site settings (visibility, order, places, hidden, share links) are stored in .data/site.json.
 import { promises as fs } from 'fs'
 import path from 'path'
-import type { Photo, PhotoPatch, Size, Store, Trip, TripPatch, Visibility } from '../types'
+import type { LinkPatch, Photo, PhotoPatch, ShareLink, Size, Store, Trip, TripPatch, Visibility } from '../types'
 import { SCREEN_SIZES } from '../types'
 import { byName, newToken, slugify } from '../util'
 import { extension, probe, renderAll } from '../images'
@@ -17,11 +17,12 @@ interface PhotoState { hidden?: boolean; place?: string; w?: number; h?: number;
 interface TripState {
   folder: string
   places: string
-  visibility: Visibility
-  token: string
+  visibility: Visibility | 'link'
+  token?: string // before share links: the trip's one link
   downloads: boolean
   order: string[]
   photos: Record<string, PhotoState>
+  links?: ShareLink[]
 }
 interface State { trips: Record<string, TripState> }
 
@@ -75,7 +76,7 @@ async function scan(): Promise<Scan> {
       const slug = slugify(e.name)
       let t = state.trips[slug]
       if (!t) {
-        t = state.trips[slug] = { folder: e.name, places: '', visibility: 'private', token: newToken(), downloads: false, order: [], photos: {} }
+        t = state.trips[slug] = { folder: e.name, places: '', visibility: 'private', downloads: false, order: [], photos: {}, links: [] }
         dirty = true
       }
       const items: { id: string; name: string; abs: string; ps: PhotoState; v: string }[] = []
@@ -102,13 +103,32 @@ async function scan(): Promise<Scan> {
       }))
       const rank = new Map(t.order.map((id, i) => [id, i]))
       photos.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9))
-      trips.push({ slug, name: e.name, places: t.places, visibility: t.visibility, token: t.token, downloads: t.downloads, photos })
+      if (migrate(t, photos)) dirty = true
+      const pos = new Map(photos.map((p, i) => [p.id, i]))
+      const links = t.links!.map((l) => ({
+        ...l,
+        photos: l.photos.filter((id) => pos.has(id)).sort((a, b) => pos.get(a)! - pos.get(b)!),
+      }))
+      trips.push({ slug, name: e.name, places: t.places, visibility: t.visibility as Visibility, downloads: t.downloads, photos, links })
     }
     if (dirty) await writeState(state)
     trips.sort((a, b) => year(b.name) - year(a.name) || byName(a.name, b.name))
     last = { trips, files, at: Date.now() }
     return last
   })
+}
+
+/** A trip saved before share links: "link only" becomes private with one link holding its public photos. */
+function migrate(t: TripState, photos: Photo[]): boolean {
+  if (t.links) return false
+  t.links = []
+  if (t.visibility === 'link' && t.token) {
+    t.links.push({ id: newToken(), token: t.token, name: 'link', downloads: t.downloads, photos: photos.filter((p) => !p.hidden).map((p) => p.id) })
+    t.visibility = 'private'
+    t.downloads = false
+  }
+  delete t.token
+  return true
 }
 
 const cachePath = (slug: string, p: Photo, size: Size) => path.join(/*turbopackIgnore: true*/ CACHE, slug, p.id, p.version, `${size}.${extension(size)}`)
@@ -154,7 +174,7 @@ export const localStore: Store = {
     return (await scan()).trips.find((t) => t.slug === slug) ?? null
   },
   async getTripByToken(token) {
-    return (await scan()).trips.find((t) => t.token === token) ?? null
+    return (await scan()).trips.find((t) => t.links.some((l) => l.token === token)) ?? null
   },
   async updateTrip(slug, patch: TripPatch) {
     await mutate((s) => {
@@ -164,7 +184,6 @@ export const localStore: Store = {
       if (patch.visibility) t.visibility = patch.visibility
       if (patch.downloads !== undefined) t.downloads = patch.downloads
       if (patch.order) t.order = patch.order
-      if (patch.newToken) t.token = newToken()
     })
   },
   async updatePhoto(slug, id, patch: PhotoPatch) {
@@ -185,6 +204,45 @@ export const localStore: Store = {
         if (patch.hidden !== undefined) p.hidden = patch.hidden
         if (patch.place !== undefined) p.place = patch.place.trim()
       }
+    })
+  },
+  async createLink(slug, name) {
+    let made: ShareLink | null = null
+    await mutate((s) => {
+      const t = s.trips[slug]
+      if (!t) return
+      made = { id: newToken(), token: newToken(), name: name.trim(), downloads: false, photos: [] }
+      ;(t.links ??= []).push(made)
+    })
+    return made
+  },
+  async updateLink(slug, id, patch: LinkPatch) {
+    await mutate((s) => {
+      const l = s.trips[slug]?.links?.find((x) => x.id === id)
+      if (!l) return
+      if (patch.name !== undefined) l.name = patch.name.trim()
+      if (patch.downloads !== undefined) l.downloads = patch.downloads
+      if (patch.newToken) l.token = newToken()
+    })
+  },
+  async setLinkPhotos(slug, id, ids, included) {
+    await mutate((s) => {
+      const t = s.trips[slug]
+      const l = t?.links?.find((x) => x.id === id)
+      if (!t || !l) return
+      const now = new Set(l.photos)
+      for (const p of ids) {
+        if (!t.photos[p]) continue
+        if (included) now.add(p)
+        else now.delete(p)
+      }
+      l.photos = [...now]
+    })
+  },
+  async deleteLink(slug, id) {
+    await mutate((s) => {
+      const t = s.trips[slug]
+      if (t?.links) t.links = t.links.filter((l) => l.id !== id)
     })
   },
   async image(trip: Trip, photo: Photo, size: Size) {

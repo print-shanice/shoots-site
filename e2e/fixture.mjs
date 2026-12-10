@@ -12,7 +12,8 @@ const colours = ['#1f5060', '#7a2b2b', '#b98216', '#6f6570', '#201a1f', '#ebe8ee
 const trips = {
   'alps 2026': { count: 8, visibility: 'public', downloads: true, places: 'zermatt · grindelwald', hidden: ['a08'] },
   'lisbon 2025': { count: 6, visibility: 'public', downloads: false, places: 'lisbon' },
-  'korea 2025': { count: 5, visibility: 'link', downloads: false, places: 'seoul', token: SHARE_TOKEN },
+  // shared by link only: k01-k04, with downloads
+  'korea 2025': { count: 5, visibility: 'private', downloads: false, places: 'seoul', links: [{ id: 'e2e-link', token: SHARE_TOKEN, name: 'friends', downloads: true, photos: ['k01', 'k02', 'k03', 'k04'] }] },
   'notes 2024': { count: 4, visibility: 'private', downloads: false, places: '' },
 }
 
@@ -33,10 +34,10 @@ for (const [name, t] of Object.entries(trips)) {
     folder: name,
     places: t.places,
     visibility: t.visibility,
-    token: t.token ?? `${slug(name)}-token`,
     downloads: t.downloads,
     order: [],
     photos: Object.fromEntries((t.hidden ?? []).map((id) => [id, { hidden: true }])),
+    links: t.links ?? [],
   }
 }
 // folders the site must ignore

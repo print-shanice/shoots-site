@@ -70,12 +70,9 @@ describe('reading trip folders', () => {
     expect(t.photos[0].version).toMatch(/^[a-z0-9]+$/)
   })
 
-  it('starts new trips private, without downloads, with a share token', async () => {
+  it('starts new trips private, without downloads or links', async () => {
     const t = (await localStore.getTrip('lisbon-2025'))!
-    expect(t).toMatchObject({ visibility: 'private', downloads: false, places: '' })
-    expect(t.token).toMatch(/^[\w-]{12}$/)
-    expect(await localStore.getTripByToken(t.token)).toMatchObject({ slug: 'lisbon-2025' })
-    expect(await localStore.getTripByToken('nope')).toBeNull()
+    expect(t).toMatchObject({ visibility: 'private', downloads: false, places: '', links: [] })
   })
 
   it('keeps settings in the data file, never in the trip folders', async () => {
@@ -107,12 +104,8 @@ describe('changed photos', () => {
 
 describe('saving settings', () => {
   it('updates a trip', async () => {
-    const before = (await localStore.getTrip('alps-2026'))!
-    await localStore.updateTrip('alps-2026', { visibility: 'public', places: '  zermatt  ', downloads: true, newToken: true })
-    const after = (await localStore.getTrip('alps-2026'))!
-    expect(after).toMatchObject({ visibility: 'public', places: 'zermatt', downloads: true })
-    expect(after.token).not.toBe(before.token)
-    expect(await localStore.getTripByToken(before.token)).toBeNull()
+    await localStore.updateTrip('alps-2026', { visibility: 'public', places: '  zermatt  ', downloads: true })
+    expect(await localStore.getTrip('alps-2026')).toMatchObject({ visibility: 'public', places: 'zermatt', downloads: true })
   })
 
   it('orders photos, putting unlisted ones last', async () => {
@@ -137,10 +130,74 @@ describe('saving settings', () => {
   })
 
   it('survives a reload', async () => {
-    await localStore.updateTrip('berlin-2025', { visibility: 'link' })
+    await localStore.updateTrip('berlin-2025', { visibility: 'public' })
+    await localStore.createLink('berlin-2025', 'mum')
     vi.resetModules()
     const { localStore: fresh } = await import('./local')
-    expect((await fresh.getTrip('berlin-2025'))!.visibility).toBe('link')
+    const t = (await fresh.getTrip('berlin-2025'))!
+    expect(t.visibility).toBe('public')
+    expect(t.links.map((l) => l.name)).toEqual(['mum'])
+  })
+})
+
+describe('share links', () => {
+  it('creates links with their own token and no photos', async () => {
+    const a = (await localStore.createLink('alps-2026', 'lena & jo'))!
+    const b = (await localStore.createLink('alps-2026', 'mum'))!
+    expect(a).toMatchObject({ name: 'lena & jo', downloads: false, photos: [] })
+    expect(a.token).toMatch(/^[\w-]{12}$/)
+    expect(a.id).not.toBe(b.id)
+    expect(a.token).not.toBe(b.token)
+    expect((await localStore.getTrip('alps-2026'))!.links.map((l) => l.name)).toEqual(['lena & jo', 'mum'])
+    expect(await localStore.getTripByToken(b.token)).toMatchObject({ slug: 'alps-2026' })
+    expect(await localStore.getTripByToken('nope')).toBeNull()
+    expect(await localStore.createLink('nope', 'x')).toBeNull()
+  })
+
+  it('adds and removes photos, keeping trip order and ignoring unknown ids', async () => {
+    const l = (await localStore.createLink('alps-2026', 'x'))!
+    await localStore.setLinkPhotos('alps-2026', l.id, ['img10', 'dup', 'missing'], true)
+    await localStore.setLinkPhotos('alps-2026', l.id, ['dup'], true)
+    expect((await localStore.getTrip('alps-2026'))!.links[0].photos).toEqual(['dup', 'img10'])
+    await localStore.setLinkPhotos('alps-2026', l.id, ['dup'], false)
+    expect((await localStore.getTrip('alps-2026'))!.links[0].photos).toEqual(['img10'])
+  })
+
+  it('renames, sets downloads, changes the address and deletes', async () => {
+    const l = (await localStore.createLink('alps-2026', 'x'))!
+    await localStore.updateLink('alps-2026', l.id, { name: '  mum ', downloads: true, newToken: true })
+    const after = (await localStore.getTrip('alps-2026'))!.links[0]
+    expect(after).toMatchObject({ id: l.id, name: 'mum', downloads: true })
+    expect(after.token).not.toBe(l.token)
+    expect(await localStore.getTripByToken(l.token)).toBeNull()
+    await localStore.deleteLink('alps-2026', l.id)
+    expect((await localStore.getTrip('alps-2026'))!.links).toEqual([])
+    expect(await localStore.getTripByToken(after.token)).toBeNull()
+  })
+
+  it('ignores unknown trips and links', async () => {
+    await localStore.updateLink('alps-2026', 'nope', { name: 'x' })
+    await localStore.setLinkPhotos('nope', 'nope', ['dup'], true)
+    await localStore.deleteLink('nope', 'nope')
+    expect((await localStore.getTrip('alps-2026'))!.links).toEqual([])
+  })
+
+  it('turns an old link-only trip into a private trip with one link', async () => {
+    await localStore.listTrips()
+    const s = JSON.parse(await readFile(data, 'utf8'))
+    Object.assign(s.trips['alps-2026'], { visibility: 'link', token: 'old-token', downloads: true })
+    s.trips['alps-2026'].photos.img2.hidden = true
+    s.trips['berlin-2025'].token = 'gone'
+    delete s.trips['alps-2026'].links
+    delete s.trips['berlin-2025'].links
+    await writeFile(data, JSON.stringify(s))
+    vi.resetModules()
+    const { localStore: fresh } = await import('./local')
+    const t = (await fresh.getTripByToken('old-token'))!
+    expect(t).toMatchObject({ slug: 'alps-2026', visibility: 'private', downloads: false })
+    expect(t.links).toMatchObject([{ name: 'link', token: 'old-token', downloads: true, photos: ['dup', 'dup-2', 'img1', 'img10'] }])
+    expect((await fresh.getTrip('berlin-2025'))!.links).toEqual([])
+    expect(await fresh.getTripByToken('gone')).toBeNull()
   })
 })
 

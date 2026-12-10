@@ -6,7 +6,6 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import sharp from 'sharp'
 import { createClient } from '@supabase/supabase-js'
-import { randomBytes } from 'crypto'
 
 const cwd = process.cwd()
 // minimal .env.local reader
@@ -104,11 +103,11 @@ for (const d of dirs) {
   }
 
   const existing = await must(sb.from('trips').select('slug').eq('slug', slug))
-  if (!existing.length) {
+  const created = !existing.length
+  if (created) {
     await must(sb.from('trips').insert({
       slug, name: d.name, year: yearOf(d.name),
-      places: ls?.places ?? '', visibility: ls?.visibility ?? 'private',
-      token: ls?.token ?? randomBytes(9).toString('base64url'), downloads: ls?.downloads ?? false,
+      places: ls?.places ?? '', visibility: ls?.visibility === 'public' ? 'public' : 'private', downloads: ls?.downloads ?? false,
     }))
   }
   const have = new Set((await must(sb.from('photos').select('id').eq('trip', slug))).map((r) => r.id))
@@ -136,5 +135,14 @@ for (const d of dirs) {
     process.stdout.write(`\r${d.name}: ${todo.indexOf(p) + 1} of ${todo.length} uploaded`)
   }
   console.log(todo.length ? '' : `${d.name}: up to date`)
+  // share links once the photos they point at exist
+  if (created) {
+    const known = new Set(ids.map((p) => p.id))
+    for (const [i, l] of (ls?.links ?? []).entries()) {
+      await must(sb.from('links').insert({ id: l.id, trip: slug, token: l.token, name: l.name, downloads: l.downloads, position: i }))
+      const rows = l.photos.filter((id) => known.has(id)).map((photo) => ({ link: l.id, trip: slug, photo }))
+      if (rows.length) await must(sb.from('link_photos').insert(rows))
+    }
+  }
 }
 console.log(dry ? 'dry run, nothing uploaded' : `done, ${uploaded} new photos`)

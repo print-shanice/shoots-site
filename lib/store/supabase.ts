@@ -2,7 +2,7 @@
 // The service role key is server-only (never NEXT_PUBLIC_). Images live in the private "photos"
 // bucket at <trip>/<id>/<version>/<size>.<ext> and are streamed after an access check.
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
-import type { Photo, Size, Store, Trip } from '../types'
+import type { Photo, ShareLink, Size, Store, Trip } from '../types'
 import { newToken } from '../util'
 import { extension } from '../images'
 
@@ -14,42 +14,67 @@ function sb() {
   return client
 }
 
-interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; token: string; downloads: boolean; year: number }
+interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; downloads: boolean; year: number }
+interface LinkRow { id: string; trip: string; token: string; name: string; downloads: boolean; position: number }
+interface LinkPhotoRow { link: string; photo: string }
 interface PhotoRow { trip: string; id: string; width: number; height: number; place: string; hidden: boolean; position: number; version: string; blur: string }
 
-function toTrip(t: TripRow, rows: PhotoRow[]): Trip {
+function toTrip(t: TripRow, rows: PhotoRow[], links: LinkRow[], linked: LinkPhotoRow[]): Trip {
   const photos: Photo[] = rows
     .filter((p) => p.trip === t.slug)
     .sort((a, b) => a.position - b.position)
     .map((p) => ({ id: p.id, file: p.id, width: p.width, height: p.height, place: p.place ?? '', hidden: p.hidden, version: p.version, blur: p.blur ?? '' }))
-  return { slug: t.slug, name: t.name, places: t.places ?? '', visibility: t.visibility, token: t.token, downloads: t.downloads, photos }
+  const toLink = (l: LinkRow): ShareLink => {
+    const ids = new Set(linked.filter((r) => r.link === l.id).map((r) => r.photo))
+    return { id: l.id, token: l.token, name: l.name, downloads: l.downloads, photos: photos.filter((p) => ids.has(p.id)).map((p) => p.id) }
+  }
+  const own = links.filter((l) => l.trip === t.slug).sort((a, b) => a.position - b.position)
+  return { slug: t.slug, name: t.name, places: t.places ?? '', visibility: t.visibility, downloads: t.downloads, photos, links: own.map(toLink) }
 }
 
-async function load(filter?: { col: 'slug' | 'token'; val: string }): Promise<Trip[]> {
+async function load(slug?: string): Promise<Trip[]> {
   let q = sb().from('trips').select('*').order('year', { ascending: false }).order('name')
-  if (filter) q = q.eq(filter.col, filter.val)
+  if (slug) q = q.eq('slug', slug)
   const { data: trips, error } = await q
   if (error) throw error
   if (!trips?.length) return []
-  const { data: photos, error: e2 } = await sb().from('photos').select('*').in('trip', trips.map((t) => t.slug))
-  if (e2) throw e2
-  return (trips as TripRow[]).map((t) => toTrip(t, (photos ?? []) as PhotoRow[])).filter((t) => t.photos.length)
+  const slugs = trips.map((t) => t.slug)
+  const [photos, links] = await Promise.all([
+    sb().from('photos').select('*').in('trip', slugs),
+    sb().from('links').select('*').in('trip', slugs),
+  ])
+  if (photos.error) throw photos.error
+  if (links.error) throw links.error
+  const linkRows = (links.data ?? []) as LinkRow[]
+  let linked: LinkPhotoRow[] = []
+  if (linkRows.length) {
+    const r = await sb().from('link_photos').select('link, photo').in('link', linkRows.map((l) => l.id))
+    if (r.error) throw r.error
+    linked = r.data as LinkPhotoRow[]
+  }
+  return (trips as TripRow[]).map((t) => toTrip(t, (photos.data ?? []) as PhotoRow[], linkRows, linked)).filter((t) => t.photos.length)
+}
+
+async function check(p: PromiseLike<{ error: unknown }>) {
+  const { error } = await p
+  if (error) throw error
 }
 
 export const supabaseStore: Store = {
   listTrips: () => load(),
   async getTrip(slug) {
-    return (await load({ col: 'slug', val: slug }))[0] ?? null
+    return (await load(slug))[0] ?? null
   },
   async getTripByToken(token) {
-    return (await load({ col: 'token', val: token }))[0] ?? null
+    const { data, error } = await sb().from('links').select('trip').eq('token', token).maybeSingle()
+    if (error) throw error
+    return data ? ((await load(data.trip))[0] ?? null) : null
   },
   async updateTrip(slug, patch) {
     const row: Partial<TripRow> = {}
     if (patch.places !== undefined) row.places = patch.places.trim()
     if (patch.visibility) row.visibility = patch.visibility
     if (patch.downloads !== undefined) row.downloads = patch.downloads
-    if (patch.newToken) row.token = newToken()
     if (Object.keys(row).length) {
       const { error } = await sb().from('trips').update(row).eq('slug', slug)
       if (error) throw error
@@ -76,6 +101,34 @@ export const supabaseStore: Store = {
     if (patch.place !== undefined) row.place = patch.place.trim()
     const { error } = await sb().from('photos').update(row).eq('trip', slug).in('id', ids)
     if (error) throw error
+  },
+  async createLink(slug, name) {
+    const { data: trip } = await sb().from('trips').select('slug').eq('slug', slug).maybeSingle()
+    if (!trip) return null
+    const { count } = await sb().from('links').select('id', { count: 'exact', head: true }).eq('trip', slug)
+    const link: ShareLink = { id: newToken(), token: newToken(), name: name.trim(), downloads: false, photos: [] }
+    await check(sb().from('links').insert({ id: link.id, trip: slug, token: link.token, name: link.name, downloads: false, position: count ?? 0 }))
+    return link
+  },
+  async updateLink(slug, id, patch) {
+    const row: Partial<LinkRow> = {}
+    if (patch.name !== undefined) row.name = patch.name.trim()
+    if (patch.downloads !== undefined) row.downloads = patch.downloads
+    if (patch.newToken) row.token = newToken()
+    if (Object.keys(row).length) await check(sb().from('links').update(row).eq('trip', slug).eq('id', id))
+  },
+  async setLinkPhotos(slug, id, ids, included) {
+    if (!ids.length) return
+    const { data: link } = await sb().from('links').select('id').eq('trip', slug).eq('id', id).maybeSingle()
+    if (!link) return
+    if (included) {
+      await check(sb().from('link_photos').upsert(ids.map((photo) => ({ link: id, trip: slug, photo })), { ignoreDuplicates: true }))
+    } else {
+      await check(sb().from('link_photos').delete().eq('link', id).in('photo', ids))
+    }
+  },
+  async deleteLink(slug, id) {
+    await check(sb().from('links').delete().eq('trip', slug).eq('id', id))
   },
   async image(trip, photo, size: Size) {
     const { data, error } = await sb()

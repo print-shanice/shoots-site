@@ -17,5 +17,5 @@ export default async function Photo({ params, searchParams }: { params: Promise<
   const owner = await isOwner()
   const trip = await store.getTrip(slug)
   if (!trip || !(owner || trip.visibility === 'public')) notFound()
-  return <PhotoPage trip={trip} id={id} owner={owner} shared={false} fromHome={fromHome} />
+  return <PhotoPage trip={trip} id={id} owner={owner} fromHome={fromHome} />
 }

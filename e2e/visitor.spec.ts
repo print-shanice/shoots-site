@@ -22,14 +22,14 @@ test('trip page shows every visible photo and no owner tools', async ({ page }) 
   await expect(page.locator('.rows .tile')).toHaveCount(7)
   await expect(page.getByRole('button', { name: 'download all' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'copy link' })).toHaveCount(0)
-  await expect(page.locator('.pick')).toHaveCount(0)
+  await expect(page.locator('.tick')).toHaveCount(0)
   await expectPhotosLoaded(page)
 
   await open(page, '/trip/lisbon-2025')
   await expect(page.getByRole('button', { name: 'download all' })).toHaveCount(0)
 })
 
-test('link-only, private and hidden things stay hidden', async ({ page, request }) => {
+test('private and hidden things stay hidden', async ({ page, request }) => {
   for (const path of ['/trip/korea-2025', '/trip/notes-2024', '/trip/alps-2026/a08', '/trip/notes-2024/n01']) {
     await open(page, path)
     await expect(page.getByRole('heading', { name: 'nothing here' }), path).toBeVisible()
@@ -40,10 +40,11 @@ test('link-only, private and hidden things stay hidden', async ({ page, request 
   }
 })
 
-test('share link shows that trip alone', async ({ page, request }) => {
+test('share link shows that trip alone, with the photos picked for it', async ({ page, request }) => {
   await open(page, `/t/${SHARE_TOKEN}`)
   await expect(page.getByRole('heading', { name: 'korea 2025' })).toBeVisible()
-  await expect(page.locator('.rows .tile')).toHaveCount(5)
+  await expect(page.locator('.rows .tile')).toHaveCount(4)
+  await expect(page.getByRole('button', { name: 'download all' })).toBeVisible()
   await expect(page.getByRole('link', { name: '← shoots' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'contact' })).toHaveCount(0)
   await expectPhotosLoaded(page)
@@ -51,6 +52,10 @@ test('share link shows that trip alone', async ({ page, request }) => {
   const src = await page.locator('.frame img').first().getAttribute('src')
   expect(src).toContain(`k=${SHARE_TOKEN}`)
   expect((await request.get(src!.replace(/&k=[^&]+/, ''))).status()).toBe(404)
+  // not picked for the link
+  expect((await request.get(`/media/korea-2025/k05/640?k=${SHARE_TOKEN}`)).status()).toBe(404)
+  await open(page, `/t/${SHARE_TOKEN}/k05`)
+  await expect(page.getByRole('heading', { name: 'nothing here' })).toBeVisible()
 
   await open(page, '/t/not-a-real-token')
   await expect(page.getByRole('heading', { name: 'nothing here' })).toBeVisible()
@@ -244,6 +249,12 @@ test('downloads only where allowed', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'download' })).toHaveAttribute('href', /^\/download\/alps-2026\/a01\?v=/)
   await open(page, '/trip/lisbon-2025/l01')
   await expect(page.getByRole('link', { name: 'download' })).toHaveCount(0)
+
+  // a share link has its own setting
+  expect((await request.get(`/download/korea-2025/k01?k=${SHARE_TOKEN}`)).status()).toBe(200)
+  expect((await request.get(`/download/korea-2025/k05?k=${SHARE_TOKEN}`)).status()).toBe(404)
+  await open(page, `/t/${SHARE_TOKEN}/k01`)
+  await expect(page.getByRole('link', { name: 'download' })).toHaveAttribute('href', new RegExp(`k=${SHARE_TOKEN}`))
 })
 
 test('contact page', async ({ page }) => {

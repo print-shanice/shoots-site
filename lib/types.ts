@@ -1,4 +1,4 @@
-export type Visibility = 'public' | 'link' | 'private'
+export type Visibility = 'public' | 'private'
 
 export interface Photo {
   id: string // url-safe, unique within its trip
@@ -6,9 +6,18 @@ export interface Photo {
   width: number
   height: number
   place: string
-  hidden: boolean
+  hidden: boolean // left out of the public trip
   version: string // changes when the photo changes, so cached copies can live forever
   blur: string // a tiny webp as a data url, shown while the real photo loads
+}
+
+/** A share link: its own set of photos and download setting. */
+export interface ShareLink {
+  id: string
+  token: string // the secret part of /t/<token>
+  name: string
+  downloads: boolean
+  photos: string[] // photo ids, in trip order
 }
 
 export interface Trip {
@@ -16,9 +25,9 @@ export interface Trip {
   name: string
   places: string
   visibility: Visibility
-  token: string // the secret part of the share link
-  downloads: boolean
+  downloads: boolean // for the public trip
   photos: Photo[] // in display order; the first one is the cover
+  links: ShareLink[]
 }
 
 export interface TripPatch {
@@ -26,6 +35,11 @@ export interface TripPatch {
   visibility?: Visibility
   downloads?: boolean
   order?: string[]
+}
+
+export interface LinkPatch {
+  name?: string
+  downloads?: boolean
   newToken?: boolean
 }
 
@@ -46,5 +60,9 @@ export interface Store {
   updateTrip(slug: string, patch: TripPatch): Promise<void>
   updatePhoto(slug: string, id: string, patch: PhotoPatch): Promise<void>
   updatePhotos(slug: string, ids: string[], patch: PhotoPatch): Promise<void>
+  createLink(slug: string, name: string): Promise<ShareLink | null>
+  updateLink(slug: string, id: string, patch: LinkPatch): Promise<void>
+  setLinkPhotos(slug: string, id: string, ids: string[], included: boolean): Promise<void>
+  deleteLink(slug: string, id: string): Promise<void>
   image(trip: Trip, photo: Photo, size: Size): Promise<Buffer>
 }

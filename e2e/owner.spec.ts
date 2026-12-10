@@ -19,79 +19,136 @@ test('owner sees every trip, labelled', async ({ page }) => {
     'lisbon 2025',
     'notes 2024',
   ])
-  await expect(page.getByRole('region', { name: 'korea 2025' }).getByText('link only')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'korea 2025' }).getByText('private')).toBeVisible()
   await expect(page.getByRole('region', { name: 'notes 2024' }).getByText('private')).toBeVisible()
 })
 
-test('visibility controls change what visitors see', async ({ page, request }) => {
+const lens = (page: Page, name: string) => page.getByRole('group', { name: 'who sees it' }).getByRole('button', { name: new RegExp(`^${name}`) })
+const picks = (page: Page) => page.locator('.rows .tile-btn').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-pressed') === 'true'))
+
+test('the front page switch changes what visitors see', async ({ page, request }) => {
   await open(page, '/trip/notes-2024')
   const media = '/media/notes-2024/n01/640'
   expect(await visitorStatus(request, media)).toBe(404)
 
-  await page.getByRole('button', { name: 'public' }).click()
-  await expect(page.getByRole('button', { name: 'public' })).toHaveAttribute('aria-pressed', 'true')
+  await lens(page, 'everyone').click()
+  const front = page.getByRole('checkbox', { name: 'on the front page' })
+  await front.check()
   await expect.poll(() => visitorStatus(request, media)).toBe(200)
+  await expect(page.getByRole('button', { name: 'copy link' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'private' }).click()
+  await front.uncheck()
   await expect.poll(() => visitorStatus(request, media)).toBe(404)
+  await expect(page.getByRole('button', { name: 'copy link' })).toHaveCount(0)
+  // the view is kept across a reload
   await page.reload()
-  await expect(page.getByRole('button', { name: 'private' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(lens(page, 'everyone')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('checkbox', { name: 'on the front page' })).not.toBeChecked()
 })
 
-test('select several photos and hide them', async ({ page }) => {
-  await open(page, '/trip/notes-2024')
-  const bar = page.getByRole('toolbar', { name: 'selected photos' })
+test('pick and preview what everyone sees', async ({ page, request }) => {
+  await open(page, '/trip/lisbon-2025')
+  // me: every photo, no marks, clicks open
+  await expect(page.locator('.rows .tile')).toHaveCount(6)
+  await expect(page.locator('.tick')).toHaveCount(0)
 
-  // circle, then shift-click for a range
-  await tile(page, 0).getByRole('button', { name: 'select' }).click()
-  await tile(page, 2).getByRole('button', { name: 'select' }).click({ modifiers: ['Shift'] })
-  await expect(bar.getByText('3 selected')).toBeVisible()
+  await lens(page, 'everyone').click()
+  await expect(page.getByRole('button', { name: 'pick' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await picks(page)).toEqual([true, true, true, true, true, true])
 
-  // while selecting, clicking a photo selects it instead of opening it
-  await tile(page, 3).locator('a').click()
-  await expect(page).toHaveURL('/trip/notes-2024')
-  await expect(bar.getByText('4 selected')).toBeVisible()
+  // a click takes a photo out instead of opening it; shift-click does the range
+  await tile(page, 1).locator('.tile-btn').click()
+  await expect(page).toHaveURL('/trip/lisbon-2025')
+  await tile(page, 3).locator('.tile-btn').click({ modifiers: ['Shift'] })
+  expect(await picks(page)).toEqual([true, false, false, false, true, true])
+  await expect(lens(page, 'everyone')).toHaveText(/everyone\s*3/)
+  await expect.poll(() => visitorStatus(request, '/media/lisbon-2025/l03/640')).toBe(404)
 
-  await tile(page, 3).locator('a').click({ modifiers: ['ControlOrMeta'] })
-  await expect(bar.getByText('3 selected')).toBeVisible()
+  await page.getByRole('button', { name: 'preview' }).click()
+  await expect(page.locator('.rows .tile')).toHaveCount(3)
+  await expect(page.locator('.tick')).toHaveCount(0)
 
-  await bar.getByRole('button', { name: 'hide' }).click()
-  await expect(bar).toBeHidden()
-  await expect(page.locator('.rows .tile.hidden')).toHaveCount(3)
-  await expect(page.getByText('4 photos, 3 hidden')).toBeVisible()
-
-  // saved
+  // quick clicks all stick
+  await page.getByRole('button', { name: 'pick' }).click()
+  for (const i of [1, 2, 3]) await tile(page, i).locator('.tile-btn').click()
   await expect.poll(async () => {
     await page.reload()
-    return page.locator('.rows .tile.hidden').count()
-  }).toBe(3)
+    return picks(page)
+  }).toEqual([true, true, true, true, true, true])
+  await expect.poll(() => visitorStatus(request, '/media/lisbon-2025/l03/640')).toBe(200)
 
-  // esc clears a selection
-  await tile(page, 0).getByRole('button', { name: 'select' }).click()
-  await expect(bar).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(bar).toBeHidden()
-
-  await tile(page, 0).getByRole('button', { name: 'select' }).click()
-  await bar.getByRole('button', { name: 'select all' }).click()
-  await expect(bar.getByText('4 selected')).toBeVisible()
-  await bar.getByRole('button', { name: 'show' }).click()
-  await expect(page.locator('.rows .tile.hidden')).toHaveCount(0)
-  await expect.poll(async () => {
-    await page.reload()
-    return page.locator('.rows .tile.hidden').count()
-  }).toBe(0)
+  // nothing is dimmed on the owner's own view
+  await lens(page, 'me').click()
+  expect(await page.locator('.rows .frame').evaluateAll((fs) => fs.map((f) => getComputedStyle(f).opacity))).toEqual(Array(6).fill('1'))
 })
 
-test('photo shortcuts hide and make a cover', async ({ page, request }) => {
+test('a share link has its own photos and downloads', async ({ page, request }) => {
+  await open(page, '/trip/korea-2025')
+  await lens(page, 'friends').click()
+  expect(await picks(page)).toEqual([true, true, true, true, false])
+  const k05 = `/media/korea-2025/k05/640?k=${SHARE_TOKEN}`
+  const dl = `/download/korea-2025/k01?k=${SHARE_TOKEN}`
+
+  await tile(page, 4).locator('.tile-btn').click()
+  await expect.poll(() => visitorStatus(request, k05)).toBe(200)
+  await tile(page, 4).locator('.tile-btn').click()
+  await expect.poll(() => visitorStatus(request, k05)).toBe(404)
+
+  const downloads = page.getByRole('checkbox', { name: 'allow downloads' })
+  await expect(downloads).toBeChecked()
+  await downloads.uncheck()
+  await expect.poll(() => visitorStatus(request, dl)).toBe(404)
+  await downloads.check()
+  await expect.poll(() => visitorStatus(request, dl)).toBe(200)
+})
+
+test('make, name, readdress and delete a link', async ({ page, context, request }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await open(page, '/trip/alps-2026')
+  await page.getByRole('button', { name: '+ new link' }).click()
+  await expect(lens(page, 'new link')).toHaveAttribute('aria-pressed', 'true')
+  const name = page.getByRole('textbox', { name: 'link name' })
+  await expect(name).toBeFocused()
+  await name.fill('mum')
+  await name.press('Enter')
+  await expect(lens(page, 'mum')).toHaveAttribute('aria-pressed', 'true')
+  expect(await picks(page)).toEqual(Array(8).fill(false))
+  await tile(page, 7).locator('.tile-btn').click()
+  await expect(lens(page, 'mum')).toHaveText(/mum\s*1/)
+
+  const copied = async () => {
+    await page.getByRole('button', { name: 'copy link' }).click()
+    await expect(page.getByRole('button', { name: 'copied' })).toBeVisible()
+    return new URL(await page.evaluate(() => navigator.clipboard.readText())).pathname
+  }
+  const first = await copied()
+  expect(first).toMatch(/^\/t\/[\w-]{12}$/)
+  // a8 is hidden from everyone but in this link
+  await expect.poll(() => visitorStatus(request, `/media/alps-2026/a08/640?k=${first.slice(3)}`)).toBe(200)
+
+  await page.getByRole('button', { name: 'change address' }).click()
+  await page.getByRole('button', { name: 'old address stops working. confirm' }).click()
+  await expect.poll(() => visitorStatus(request, first)).toBe(404)
+  const second = await copied()
+  expect(second).not.toBe(first)
+  expect(await visitorStatus(request, second)).toBe(200)
+
+  await page.getByRole('button', { name: 'delete link' }).click()
+  await page.getByRole('button', { name: 'link stops working. confirm' }).click()
+  await expect(lens(page, 'mum')).toHaveCount(0)
+  await expect(lens(page, 'me')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => visitorStatus(request, second)).toBe(404)
+})
+
+test('photo shortcuts take a photo off the public trip and make a cover', async ({ page, request }) => {
   await open(page, '/trip/lisbon-2025/l02')
   const media = '/media/lisbon-2025/l02/640'
 
   await page.keyboard.press('h')
-  await expect(page.locator('.tag-inline')).toHaveText('hidden')
+  await expect(page.getByRole('status')).toHaveText('not public')
   await expect.poll(() => visitorStatus(request, media)).toBe(404)
   await page.keyboard.press('h')
-  await expect(page.getByRole('status')).toHaveText('shown')
+  await expect(page.getByRole('status')).toHaveText('public')
   await expect.poll(() => visitorStatus(request, media)).toBe(200)
 
   await page.keyboard.press('c')
@@ -131,7 +188,8 @@ test('share links show the visitor view, even when signed in', async ({ page }) 
   await open(page, `/t/${SHARE_TOKEN}`)
   await expect(page.getByRole('heading', { name: 'korea 2025' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'copy link' })).toHaveCount(0)
-  await expect(page.locator('.pick')).toHaveCount(0)
+  await expect(page.locator('.tick')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'who sees it' })).toHaveCount(0)
 })
 
 test('sign out', async ({ browser }) => {

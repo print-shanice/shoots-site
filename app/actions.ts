@@ -14,6 +14,9 @@ function refresh() {
   revalidatePath('/', 'layout')
 }
 
+const validIds = (ids: unknown): ids is string[] =>
+  Array.isArray(ids) && ids.length <= 5000 && ids.every((id) => typeof id === 'string')
+
 export async function signIn(_prev: string | null, form: FormData): Promise<string | null> {
   const { ok, key } = await signInAllowed()
   if (!ok) return 'too many tries. wait 15 minutes'
@@ -34,14 +37,8 @@ export async function signOut() {
 
 export async function setVisibility(slug: string, visibility: Visibility) {
   await mustOwn()
-  if (!['public', 'link', 'private'].includes(visibility)) return
+  if (!['public', 'private'].includes(visibility)) return
   await store.updateTrip(slug, { visibility })
-  refresh()
-}
-
-export async function newLink(slug: string) {
-  await mustOwn()
-  await store.updateTrip(slug, { newToken: true })
   refresh()
 }
 
@@ -59,7 +56,7 @@ export async function setPlaces(slug: string, places: string) {
 
 export async function setOrder(slug: string, order: string[]) {
   await mustOwn()
-  if (!Array.isArray(order) || order.length > 5000 || order.some((id) => typeof id !== 'string')) return
+  if (!validIds(order)) return
   await store.updateTrip(slug, { order })
   refresh()
 }
@@ -72,8 +69,59 @@ export async function setHidden(slug: string, id: string, hidden: boolean) {
 
 export async function setHiddenMany(slug: string, ids: string[], hidden: boolean) {
   await mustOwn()
-  if (!Array.isArray(ids) || ids.length > 5000 || ids.some((id) => typeof id !== 'string')) return
+  if (!validIds(ids)) return
   await store.updatePhotos(slug, ids, { hidden: hidden === true })
+  refresh()
+}
+
+const MAX_LINKS = 50
+
+/** Makes an empty link named "new link" (or "new link 2", …) and returns its id. */
+export async function createLink(slug: string): Promise<string | null> {
+  await mustOwn()
+  const trip = await store.getTrip(slug)
+  if (!trip || trip.links.length >= MAX_LINKS) return null
+  const names = new Set(trip.links.map((l) => l.name))
+  let name = 'new link'
+  for (let n = 2; names.has(name); n++) name = `new link ${n}`
+  const link = await store.createLink(slug, name)
+  refresh()
+  return link?.id ?? null
+}
+
+export async function renameLink(slug: string, id: string, name: string) {
+  await mustOwn()
+  const clean = String(name).trim().slice(0, 60)
+  if (!clean) return
+  await store.updateLink(slug, id, { name: clean })
+  refresh()
+}
+
+export async function setLinkDownloads(slug: string, id: string, downloads: boolean) {
+  await mustOwn()
+  await store.updateLink(slug, id, { downloads: downloads === true })
+  refresh()
+}
+
+export async function setLinkPhotos(slug: string, id: string, ids: string[], included: boolean) {
+  await mustOwn()
+  if (!validIds(ids)) return
+  const trip = await store.getTrip(slug)
+  if (!trip) return
+  const known = new Set(trip.photos.map((p) => p.id))
+  await store.setLinkPhotos(slug, id, ids.filter((p) => known.has(p)), included === true)
+  refresh()
+}
+
+export async function newLinkAddress(slug: string, id: string) {
+  await mustOwn()
+  await store.updateLink(slug, id, { newToken: true })
+  refresh()
+}
+
+export async function deleteLink(slug: string, id: string) {
+  await mustOwn()
+  await store.deleteLink(slug, id)
   refresh()
 }
 
