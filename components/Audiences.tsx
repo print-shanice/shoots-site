@@ -125,6 +125,14 @@ export default function Audiences({
     const key = current
     act({ kind: 'pick', key, ids, on }, () => (key === EVERYONE ? setHiddenMany(slug, ids, !on) : setLinkPhotos(slug, key, ids, on)))
   }
+  const all = photos.length > 0 && photos.every((p) => chosen.has(p.id))
+  const pickAll = () => {
+    const ids = photos.map((p) => p.id)
+    const key = current
+    const on = !all
+    anchor.current = null
+    act({ kind: 'pick', key, ids, on }, () => (key === EVERYONE ? setHiddenMany(slug, ids, !on) : setLinkPhotos(slug, key, ids, on)))
+  }
   const setDl = (on: boolean) => {
     const key = current
     act({ kind: 'downloads', key, on }, () => (key === EVERYONE ? setDownloads(slug, on) : setLinkDownloads(slug, key, on)))
@@ -208,6 +216,7 @@ export default function Audiences({
                 <div className="modes">
                   {seg(mode === 'pick', () => go(current, 'pick'), 'pick')}
                   {seg(mode === 'preview', () => go(current, 'preview'), 'preview')}
+                  {mode === 'pick' && <button type="button" className="text-btn" onClick={pickAll}>{all ? 'clear' : 'select all'}</button>}
                   <span className="grey count">{chosen.size} of {photos.length}</span>
                 </div>
                 <div className="inline">

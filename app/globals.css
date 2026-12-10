@@ -289,8 +289,9 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
   .lenses::-webkit-scrollbar { display: none; }
   .lenses > * { flex: none; }
   .seg .n, .audience .inline, .audience .total { display: none; }
-  .modes { gap: 20px; }
-  .modes .seg { font-size: 13px; min-height: 40px; }
+  .audience .end { width: 100%; }
+  .modes { gap: 20px; flex: 1; }
+  .modes .seg, .modes .text-btn { font-size: 13px; min-height: 40px; }
   .modes .count { display: inline; margin-left: auto; font-size: 13px; }
   .tile .tick { left: auto; top: auto; right: 8px; bottom: 8px; }
   .bar-space { display: block; height: 76px; }

@@ -77,6 +77,14 @@ test('pick and preview what everyone sees', async ({ page, request }) => {
   }).toEqual([true, true, true, true, true, true])
   await expect.poll(() => visitorStatus(request, '/media/lisbon-2025/l03/640')).toBe(200)
 
+  // select all, and clear once everything is picked
+  await page.getByRole('button', { name: 'clear' }).click()
+  expect(await picks(page)).toEqual(Array(6).fill(false))
+  await expect.poll(() => visitorStatus(request, '/media/lisbon-2025/l01/640')).toBe(404)
+  await page.getByRole('button', { name: 'select all' }).click()
+  expect(await picks(page)).toEqual(Array(6).fill(true))
+  await expect.poll(() => visitorStatus(request, '/media/lisbon-2025/l01/640')).toBe(200)
+
   // nothing is dimmed on the owner's own view
   await lens(page, 'me').click()
   expect(await page.locator('.rows .frame').evaluateAll((fs) => fs.map((f) => getComputedStyle(f).opacity))).toEqual(Array(6).fill('1'))
