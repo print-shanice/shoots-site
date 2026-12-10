@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { link } from '@/test/fixtures'
 
 const jar = vi.hoisted(() => ({
   cookies: new Map<string, { value: string; opts?: Record<string, unknown> }>(),
@@ -90,6 +91,45 @@ describe('session', () => {
   })
 })
 
+describe('share link cookie', () => {
+  const prod = { NODE_ENV: 'production', OWNER_PASSWORD: PROD_PW, SESSION_SECRET: PROD_SECRET }
+
+  it('unlocks one link with a secure http-only cookie', async () => {
+    const auth = await load(prod)
+    const l = link()
+    expect(await auth.linkUnlocked(l)).toBe(false)
+    await auth.unlockLink(l)
+    expect(jar.cookies.get('shoots_link_l1')!.opts).toMatchObject({ httpOnly: true, secure: true, sameSite: 'lax', path: '/' })
+    expect(await auth.linkUnlocked(l)).toBe(true)
+    expect(await auth.linkUnlocked(link({ id: 'l2' }))).toBe(false)
+    expect(await auth.isOwner()).toBe(false)
+  })
+
+  it('asks again after a new password or address', async () => {
+    const auth = await load(prod)
+    await auth.unlockLink(link())
+    expect(await auth.linkUnlocked(link({ password: 'other-pass-word-10' }))).toBe(false)
+    expect(await auth.linkUnlocked(link({ token: 'tok456' }))).toBe(false)
+  })
+
+  it('rejects a forged cookie, and never unlocks a link without a password', async () => {
+    const auth = await load(prod)
+    jar.cookies.set('shoots_link_l1', { value: 'forged' })
+    expect(await auth.linkUnlocked(link())).toBe(false)
+    jar.cookies.clear()
+    await auth.unlockLink(link({ password: '' }))
+    expect(jar.cookies.size).toBe(0)
+    expect(await auth.linkUnlocked(link({ password: '' }))).toBe(false)
+  })
+
+  it('stays locked in production without a 32+ character secret', async () => {
+    const auth = await load({ ...prod, SESSION_SECRET: 'too short' })
+    await auth.unlockLink(link())
+    expect(jar.cookies.size).toBe(0)
+    expect(await auth.linkUnlocked(link())).toBe(false)
+  })
+})
+
 describe('sign-in rate limit', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -115,6 +155,14 @@ describe('sign-in rate limit', () => {
     // the lock lifts after the window
     jar.headers = new Headers({ 'x-forwarded-for': '1.2.3.4' })
     vi.advanceTimersByTime(15 * 60 * 1000 + 1)
+    expect((await auth.signInAllowed()).ok).toBe(true)
+  })
+
+  it('counts each scope apart', async () => {
+    const auth = await load({ NODE_ENV: 'production' })
+    jar.headers = new Headers({ 'x-forwarded-for': '1.2.3.4' })
+    for (let i = 0; i < 5; i++) auth.noteFailure((await auth.signInAllowed('link:')).key)
+    expect(await auth.signInAllowed('link:')).toEqual({ ok: false, key: 'link:1.2.3.4' })
     expect((await auth.signInAllowed()).ok).toBe(true)
   })
 })

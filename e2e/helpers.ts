@@ -2,6 +2,7 @@ import path from 'node:path'
 import { expect, type Page } from '@playwright/test'
 
 export const SHARE_TOKEN = 'e2e-share-token' // set in fixture.mjs
+export const SHARE_PASSWORD = 'plum-otter-river-41'
 export const OWNER_PASSWORD = 'e2e owner password'
 export const OWNER_STATE = path.resolve('.e2e/owner.json')
 
@@ -72,4 +73,13 @@ export async function expectPhotosLoaded(page: Page) {
   await expect
     .poll(() => frames.evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)))
     .toBe(true)
+}
+
+/** Opens a share link and enters its password. */
+export async function unlock(page: Page, token = SHARE_TOKEN, password = SHARE_PASSWORD) {
+  await open(page, `/t/${token}`)
+  await page.getByLabel('password').fill(password)
+  await page.getByRole('button', { name: 'open' }).click()
+  await expect(page.getByLabel('password')).toHaveCount(0)
+  await ready(page)
 }

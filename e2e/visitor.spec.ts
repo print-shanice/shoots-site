@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { SHARE_TOKEN, expectPhotosLoaded, open, ready, recordTransitions, settled, transitions } from './helpers'
+import { SHARE_PASSWORD, SHARE_TOKEN, expectPhotosLoaded, open, ready, recordTransitions, settled, transitions, unlock } from './helpers'
 
 const chapters = (page: import('@playwright/test').Page) => page.locator('section.chapter').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))
 
@@ -40,8 +40,30 @@ test('private and hidden things stay hidden', async ({ page, request }) => {
   }
 })
 
-test('share link shows that trip alone, with the photos picked for it', async ({ page, request }) => {
+test('a share link asks for its password before showing anything', async ({ page, request }) => {
   await open(page, `/t/${SHARE_TOKEN}`)
+  await expect(page.getByRole('heading', { name: 'korea 2025' })).toHaveCount(0)
+  await expect(page.locator('.frame')).toHaveCount(0)
+  await expect(page).toHaveTitle('shoots')
+  expect(await page.locator('meta[property^="og:"]').count()).toBe(0)
+  expect((await request.get(`/media/korea-2025/k01/640?k=${SHARE_TOKEN}`)).status()).toBe(404)
+  expect((await request.get(`/download/korea-2025/k01?k=${SHARE_TOKEN}`)).status()).toBe(404)
+
+  await page.getByLabel('password').fill('plum-otter-river-40')
+  await page.getByRole('button', { name: 'open' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'wrong password' })).toBeVisible()
+
+  // a photo address asks too, and phones may capitalise the first letter
+  await open(page, `/t/${SHARE_TOKEN}/k01`)
+  await page.getByLabel('password').fill(SHARE_PASSWORD.replace('p', 'P'))
+  await page.getByRole('button', { name: 'open' }).click()
+  await expect(page.getByRole('link', { name: 'download' })).toBeVisible()
+  await expect(page).toHaveTitle('korea 2025 · shoots')
+  expect((await page.request.get(`/media/korea-2025/k01/640?k=${SHARE_TOKEN}`)).status()).toBe(200)
+})
+
+test('share link shows that trip alone, with the photos picked for it', async ({ page, request }) => {
+  await unlock(page)
   await expect(page.getByRole('heading', { name: 'korea 2025' })).toBeVisible()
   await expect(page.locator('.rows .tile')).toHaveCount(4)
   await expect(page.getByRole('button', { name: 'download all' })).toBeVisible()
@@ -51,9 +73,11 @@ test('share link shows that trip alone, with the photos picked for it', async ({
 
   const src = await page.locator('.frame img').first().getAttribute('src')
   expect(src).toContain(`k=${SHARE_TOKEN}`)
-  expect((await request.get(src!.replace(/&k=[^&]+/, ''))).status()).toBe(404)
+  expect((await page.request.get(src!)).status()).toBe(200)
+  expect((await page.request.get(src!.replace(/&k=[^&]+/, ''))).status()).toBe(404)
+  expect((await request.get(src!)).status()).toBe(404)
   // not picked for the link
-  expect((await request.get(`/media/korea-2025/k05/640?k=${SHARE_TOKEN}`)).status()).toBe(404)
+  expect((await page.request.get(`/media/korea-2025/k05/640?k=${SHARE_TOKEN}`)).status()).toBe(404)
   await open(page, `/t/${SHARE_TOKEN}/k05`)
   await expect(page.getByRole('heading', { name: 'nothing here' })).toBeVisible()
 
@@ -62,7 +86,7 @@ test('share link shows that trip alone, with the photos picked for it', async ({
 })
 
 test('the shoots heading on a share link leads to the front page', async ({ page }) => {
-  await open(page, `/t/${SHARE_TOKEN}`)
+  await unlock(page)
   await page.getByRole('link', { name: 'shoots', exact: true }).click()
   await expect(page).toHaveURL('/')
   await ready(page)
@@ -259,8 +283,9 @@ test('downloads only where allowed', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'download' })).toHaveCount(0)
 
   // a share link has its own setting
-  expect((await request.get(`/download/korea-2025/k01?k=${SHARE_TOKEN}`)).status()).toBe(200)
-  expect((await request.get(`/download/korea-2025/k05?k=${SHARE_TOKEN}`)).status()).toBe(404)
+  await unlock(page)
+  expect((await page.request.get(`/download/korea-2025/k01?k=${SHARE_TOKEN}`)).status()).toBe(200)
+  expect((await page.request.get(`/download/korea-2025/k05?k=${SHARE_TOKEN}`)).status()).toBe(404)
   await open(page, `/t/${SHARE_TOKEN}/k01`)
   await expect(page.getByRole('link', { name: 'download' })).toHaveAttribute('href', new RegExp(`k=${SHARE_TOKEN}`))
 })

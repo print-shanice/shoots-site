@@ -1,5 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { OWNER_STATE, SHARE_TOKEN, open } from './helpers'
+import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { OWNER_STATE, SHARE_TOKEN, open, unlock } from './helpers'
 
 test.use({ storageState: OWNER_STATE })
 
@@ -7,6 +7,14 @@ test.use({ storageState: OWNER_STATE })
 const visitorStatus = async (request: APIRequestContext, path: string) => {
   const res = await request.fetch(path, { headers: { cookie: '' } })
   return res.status()
+}
+
+// a signed-out visitor who has entered the share link's password
+const linkVisitor = async (browser: Browser) => {
+  // test.use's owner session would otherwise carry over
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  await unlock(await context.newPage())
+  return context
 }
 
 const tile = (page: Page, i: number) => page.locator('.rows .tile').nth(i)
@@ -90,7 +98,9 @@ test('pick and preview what everyone sees', async ({ page, request }) => {
   expect(await page.locator('.rows .frame').evaluateAll((fs) => fs.map((f) => getComputedStyle(f).opacity))).toEqual(Array(6).fill('1'))
 })
 
-test('a share link has its own photos and downloads', async ({ page, request }) => {
+test('a share link has its own photos and downloads', async ({ page, browser }) => {
+  const friend = await linkVisitor(browser)
+  const status = async (path: string) => (await friend.request.get(path)).status()
   await open(page, '/trip/korea-2025')
   await lens(page, 'friends').click()
   expect(await picks(page)).toEqual([true, true, true, true, false])
@@ -98,16 +108,17 @@ test('a share link has its own photos and downloads', async ({ page, request }) 
   const dl = `/download/korea-2025/k01?k=${SHARE_TOKEN}`
 
   await tile(page, 4).locator('.tile-btn').click()
-  await expect.poll(() => visitorStatus(request, k05)).toBe(200)
+  await expect.poll(() => status(k05)).toBe(200)
   await tile(page, 4).locator('.tile-btn').click()
-  await expect.poll(() => visitorStatus(request, k05)).toBe(404)
+  await expect.poll(() => status(k05)).toBe(404)
 
   const downloads = page.getByRole('checkbox', { name: 'allow downloads' })
   await expect(downloads).toBeChecked()
   await downloads.uncheck()
-  await expect.poll(() => visitorStatus(request, dl)).toBe(404)
+  await expect.poll(() => status(dl)).toBe(404)
   await downloads.check()
-  await expect.poll(() => visitorStatus(request, dl)).toBe(200)
+  await expect.poll(() => status(dl)).toBe(200)
+  await friend.close()
 })
 
 test('make, name, readdress and delete a link', async ({ page, context, request }) => {
@@ -131,8 +142,8 @@ test('make, name, readdress and delete a link', async ({ page, context, request 
   }
   const first = await copied()
   expect(first).toMatch(/^\/t\/[\w-]{12}$/)
-  // a8 is hidden from everyone but in this link
-  await expect.poll(() => visitorStatus(request, `/media/alps-2026/a08/640?k=${first.slice(3)}`)).toBe(200)
+  // without the password, no photos
+  expect(await visitorStatus(request, `/media/alps-2026/a08/640?k=${first.slice(3)}`)).toBe(404)
 
   await page.getByRole('button', { name: 'change address' }).click()
   await page.getByRole('button', { name: 'old address stops working. confirm' }).click()
@@ -193,7 +204,7 @@ test('places are saved', async ({ page }) => {
 })
 
 test('share links show the visitor view, even when signed in', async ({ page }) => {
-  await open(page, `/t/${SHARE_TOKEN}`)
+  await unlock(page)
   await expect(page.getByRole('heading', { name: 'korea 2025' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'copy link' })).toHaveCount(0)
   await expect(page.locator('.tick')).toHaveCount(0)

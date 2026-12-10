@@ -2,9 +2,11 @@
 
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { endSession, isOwner, noteFailure, passwordMatches, signInAllowed, startSession } from '@/lib/auth'
+import { endSession, isOwner, noteFailure, passwordMatches, signInAllowed, startSession, unlockLink } from '@/lib/auth'
+import { linkFor } from '@/lib/access'
 import { store } from '@/lib/store'
 import type { Visibility } from '@/lib/types'
+import { safeEqual } from '@/lib/util'
 
 async function mustOwn() {
   if (!(await isOwner())) throw new Error('sign in first')
@@ -28,6 +30,22 @@ export async function signIn(_prev: string | null, form: FormData): Promise<stri
   }
   await startSession()
   redirect('/')
+}
+
+/** Share link password. Case, spaces and stray dashes are forgiven: phones capitalise the first letter. */
+export async function openLink(token: string, _prev: string | null, form: FormData): Promise<string | null> {
+  const { ok, key } = await signInAllowed('link:')
+  if (!ok) return 'too many tries. wait 15 minutes'
+  const trip = typeof token === 'string' ? await store.getTripByToken(token) : null
+  const link = trip ? linkFor(trip, token) : undefined
+  const pw = String(form.get('password') ?? '').slice(0, 200).trim().toLowerCase().split(/[\s-]+/).join('-')
+  if (!link || !link.password || !safeEqual(pw, link.password)) {
+    noteFailure(key)
+    await new Promise((r) => setTimeout(r, 600))
+    return 'wrong password'
+  }
+  await unlockLink(link)
+  return null
 }
 
 export async function signOut() {

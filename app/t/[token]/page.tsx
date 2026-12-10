@@ -1,24 +1,22 @@
 import { notFound } from 'next/navigation'
+import LinkGate from '@/components/LinkGate'
 import TripView from '@/components/TripView'
-import { linkFor, mediaSrc, shownPhotos } from '@/lib/access'
-import { store } from '@/lib/store'
+import { findShare } from '@/lib/share'
 
 export const dynamic = 'force-dynamic'
 
+// no preview image or trip name: link previews are fetched without the password
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params
-  const trip = await store.getTripByToken(token)
+  const share = await findShare((await params).token)
   const robots = { index: false, follow: false }
-  if (!trip || !linkFor(trip, token)) return { title: 'not found', robots }
-  // Open Graph preview for shared links
-  const cover = shownPhotos(trip, { owner: false, token })[0]
-  const images = cover ? [{ url: mediaSrc(trip, cover, 'og', token), width: 1200 }] : []
-  return { title: trip.name, robots, openGraph: { title: trip.name, images } }
+  if (!share) return { title: 'not found', robots }
+  return { title: share.unlocked ? share.trip.name : { absolute: 'shoots' }, robots }
 }
 
 export default async function SharedTrip({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
-  const trip = await store.getTripByToken(token)
-  if (!trip || !linkFor(trip, token)) notFound()
-  return <TripView trip={trip} owner={false} token={token} />
+  const share = await findShare(token)
+  if (!share) notFound()
+  if (!share.unlocked) return <LinkGate token={token} />
+  return <TripView trip={share.trip} owner={false} token={token} />
 }

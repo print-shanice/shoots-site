@@ -1,8 +1,10 @@
 // Single owner. The session cookie is an HMAC of the password, so changing OWNER_PASSWORD
-// invalidates every session.
+// invalidates every session. Share links work the same way: one cookie per link, an HMAC of its
+// token and password, so a new password asks everyone again.
 import { cookies, headers } from 'next/headers'
 import { createHmac } from 'crypto'
 import { safeEqual } from './util'
+import type { ShareLink } from './types'
 
 const COOKIE = 'shoots_owner'
 const dev = process.env.NODE_ENV !== 'production'
@@ -13,11 +15,16 @@ function password(): string | null {
   return dev ? 'shoots' : null
 }
 
+function secret(): string | null {
+  const s = process.env.SESSION_SECRET || (dev ? 'local-dev-only' : null)
+  return s && s.length >= (dev ? 1 : 32) ? s : null
+}
+
 function signature(): string | null {
-  const secret = process.env.SESSION_SECRET || (dev ? 'local-dev-only' : null)
+  const s = secret()
   const pw = password()
-  if (!secret || secret.length < (dev ? 1 : 32) || !pw) return null
-  return createHmac('sha256', secret).update('owner:' + pw).digest('base64url')
+  if (!s || !pw) return null
+  return createHmac('sha256', s).update('owner:' + pw).digest('base64url')
 }
 
 export async function isOwner(): Promise<boolean> {
@@ -26,13 +33,13 @@ export async function isOwner(): Promise<boolean> {
   return !!sig && !!got && safeEqual(got, sig)
 }
 
-// rate limit: 5 failed attempts per IP per 15 minutes
+// rate limit: 5 failed attempts per IP per 15 minutes, counted apart for each scope
 const tries = new Map<string, { n: number; until: number }>()
 const WINDOW = 15 * 60 * 1000
 
-export async function signInAllowed(): Promise<{ ok: boolean; key: string }> {
+export async function signInAllowed(scope = ''): Promise<{ ok: boolean; key: string }> {
   const h = await headers()
-  const key = (h.get('x-forwarded-for') ?? '').split(',')[0].trim() || h.get('x-real-ip') || 'local'
+  const key = scope + ((h.get('x-forwarded-for') ?? '').split(',')[0].trim() || h.get('x-real-ip') || 'local')
   const t = tries.get(key)
   if (t && t.until < Date.now()) tries.delete(key)
   return { ok: (tries.get(key)?.n ?? 0) < 5, key }
@@ -62,4 +69,31 @@ export async function startSession() {
 
 export async function endSession() {
   ;(await cookies()).delete(COOKIE)
+}
+
+const linkCookie = (link: ShareLink) => `shoots_link_${link.id}`
+
+function linkProof(link: ShareLink): string | null {
+  const s = secret()
+  if (!s || !link.password) return null
+  return createHmac('sha256', s).update(`link:${link.id}:${link.token}:${link.password}`).digest('base64url')
+}
+
+/** Whether this browser has entered the link's current password. */
+export async function linkUnlocked(link: ShareLink): Promise<boolean> {
+  const proof = linkProof(link)
+  const got = (await cookies()).get(linkCookie(link))?.value
+  return !!proof && !!got && safeEqual(got, proof)
+}
+
+export async function unlockLink(link: ShareLink) {
+  const proof = linkProof(link)
+  if (!proof) return
+  ;(await cookies()).set(linkCookie(link), proof, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: !dev,
+    path: '/',
+    maxAge: 60 * 60 * 24 * 30,
+  })
 }

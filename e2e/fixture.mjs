@@ -5,6 +5,7 @@ import sharp from 'sharp'
 
 export const DIR = path.resolve('.e2e')
 export const SHARE_TOKEN = 'e2e-share-token'
+export const SHARE_PASSWORD = 'plum-otter-river-41'
 
 const shapes = [[900, 600], [600, 900], [900, 600], [800, 800], [960, 540], [900, 600], [600, 900], [900, 600]]
 const colours = ['#1f5060', '#7a2b2b', '#b98216', '#6f6570', '#201a1f', '#ebe8ee']
@@ -13,7 +14,7 @@ const trips = {
   'alps 2026': { count: 8, visibility: 'public', downloads: true, places: 'zermatt · grindelwald', hidden: ['a08'] },
   'lisbon 2025': { count: 6, visibility: 'public', downloads: false, places: 'lisbon' },
   // shared by link only: k01-k04, with downloads
-  'korea 2025': { count: 5, visibility: 'private', downloads: false, places: 'seoul', links: [{ id: 'e2e-link', token: SHARE_TOKEN, name: 'friends', downloads: true, photos: ['k01', 'k02', 'k03', 'k04'] }] },
+  'korea 2025': { count: 5, visibility: 'private', downloads: false, places: 'seoul', links: [{ id: 'e2e-link', token: SHARE_TOKEN, name: 'friends', downloads: true, photos: ['k01', 'k02', 'k03', 'k04'], password: SHARE_PASSWORD, expires: '2999-01-01T00:00:00.000Z' }] },
   'notes 2024': { count: 4, visibility: 'private', downloads: false, places: '' },
 }
 

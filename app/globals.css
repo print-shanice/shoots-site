@@ -214,6 +214,7 @@ html.curtained { overflow: hidden; }
 /* sign in, error, not found */
 .narrow { max-width: 460px; display: flex; flex-direction: column; gap: 24px; margin-top: 64px; }
 .narrow h1 { font-size: 60px; line-height: .9; }
+.narrow.gate { margin-top: 96px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field input { font: 17px var(--sans); border: 0; border-bottom: 1px solid var(--ink); padding: 10px 0; background: none; border-radius: 0; }
 .field input:focus { outline: none; border-bottom-color: var(--petrol); }

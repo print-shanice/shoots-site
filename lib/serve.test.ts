@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Trip } from './types'
 import { link, photo, trip } from '@/test/fixtures'
 
-const state = vi.hoisted(() => ({ trip: null as Trip | null, owner: false }))
+const state = vi.hoisted(() => ({ trip: null as Trip | null, owner: false, unlocked: true }))
 
 vi.mock('./store', () => ({
   store: {
@@ -10,7 +10,7 @@ vi.mock('./store', () => ({
     image: vi.fn(async () => Buffer.from('img')),
   },
 }))
-vi.mock('./auth', () => ({ isOwner: vi.fn(async () => state.owner) }))
+vi.mock('./auth', () => ({ isOwner: vi.fn(async () => state.owner), linkUnlocked: vi.fn(async () => state.unlocked) }))
 
 const { servePhoto } = await import('./serve')
 const { store } = await import('./store')
@@ -24,6 +24,7 @@ const get = (path: string, size: Parameters<typeof servePhoto>[3] = '640') => {
 beforeEach(() => {
   state.trip = trip({ photos: [photo('a'), photo('b', { hidden: true })] })
   state.owner = false
+  state.unlocked = true
 })
 
 describe('servePhoto access', () => {
@@ -56,6 +57,14 @@ describe('servePhoto access', () => {
     state.trip = trip({ visibility: 'private', photos: [photo('a'), photo('b', { hidden: true }), photo('c')], links: [link({ photos: ['a'] })] })
     expect((await get('/media/alps-2026/b/640?k=tok123')).status).toBe(404)
     expect((await get('/media/alps-2026/c/640?k=tok123')).status).toBe(404)
+  })
+
+  it('needs the link password entered first', async () => {
+    state.trip!.visibility = 'private'
+    state.trip!.links = [link({ downloads: true })]
+    state.unlocked = false
+    expect((await get('/media/alps-2026/a/640?k=tok123')).status).toBe(404)
+    expect((await get('/download/alps-2026/a?k=tok123', 'dl')).status).toBe(404)
   })
 
   it('does not take a token from another trip', async () => {

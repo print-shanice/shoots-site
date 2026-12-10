@@ -1,4 +1,4 @@
-import { isOwner } from './auth'
+import { isOwner, linkUnlocked } from './auth'
 import { linkFor } from './access'
 import { store } from './store'
 import { slugify } from './util'
@@ -7,9 +7,9 @@ import type { Size } from './types'
 
 const notFound = () => new Response('not found', { status: 404, headers: { 'Cache-Control': 'no-store' } })
 
-/** Shared by /media and /download: checks access (public photo, the share link's photo, or the owner),
- *  then streams the file. Public photos are cached immutably (versioned URLs); everything else only in
- *  the private browser cache. */
+/** Shared by /media and /download: checks access (public photo, the share link's photo once its
+ *  password is entered, or the owner), then streams the file. Public photos are cached immutably
+ *  (versioned URLs); everything else only in the private browser cache. */
 export async function servePhoto(req: Request, slug: string, id: string, size: Size): Promise<Response> {
   const download = size === 'dl'
   const url = new URL(req.url)
@@ -17,10 +17,10 @@ export async function servePhoto(req: Request, slug: string, id: string, size: S
   const trip = await store.getTrip(slug)
   const photo = trip?.photos.find((p) => p.id === id)
   if (!trip || !photo) return notFound()
-  const link = linkFor(trip, token)
+  const found = linkFor(trip, token)
+  const link = found && found.photos.includes(photo.id) && (await linkUnlocked(found)) ? found : undefined
   const openToAll = trip.visibility === 'public' && !photo.hidden
-  const inLink = !!link && link.photos.includes(photo.id)
-  const allowed = download ? (openToAll && trip.downloads) || (inLink && link.downloads) : openToAll || inLink
+  const allowed = download ? (openToAll && trip.downloads) || !!link?.downloads : openToAll || !!link
   if (!allowed && !(await isOwner())) return notFound()
 
   let body: Buffer

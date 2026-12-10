@@ -10,9 +10,11 @@ const auth = vi.hoisted(() => ({
   noteFailure: vi.fn(),
   startSession: vi.fn(),
   endSession: vi.fn(),
+  unlockLink: vi.fn(),
 }))
 const store = vi.hoisted(() => ({
   getTrip: vi.fn(),
+  getTripByToken: vi.fn(),
   updateTrip: vi.fn(),
   updatePhoto: vi.fn(),
   updatePhotos: vi.fn(),
@@ -40,6 +42,7 @@ beforeEach(() => {
   auth.isOwner.mockImplementation(async () => auth.owner)
   auth.signInAllowed.mockImplementation(async () => ({ ok: auth.allowed, key: '1.2.3.4' }))
   store.getTrip.mockResolvedValue(trip())
+  store.getTripByToken.mockImplementation(async (token: string) => (token === 'tok123' ? trip() : null))
   store.createLink.mockImplementation(async (_: string, name: string) => ({ id: 'new', token: 't', name, downloads: false, photos: [] }))
 })
 
@@ -212,6 +215,45 @@ describe('signIn', () => {
     await vi.runAllTimersAsync()
     await result
     expect(auth.passwordMatches).toHaveBeenCalledWith('x'.repeat(200))
+  })
+})
+
+describe('openLink', () => {
+  const tryIt = async (token: string, pw: string) => {
+    vi.useFakeTimers()
+    const result = actions.openLink(token, null, form(pw))
+    await vi.runAllTimersAsync()
+    return result
+  }
+
+  it('unlocks the link with its password, forgiving case and spacing', async () => {
+    for (const pw of ['plum-otter-river-41', '  Plum-Otter-River-41 ', 'plum otter river 41', 'plum - otter-river-41']) {
+      expect(await tryIt('tok123', pw)).toBeNull()
+    }
+    expect(auth.unlockLink).toHaveBeenCalledTimes(4)
+    expect(auth.unlockLink).toHaveBeenCalledWith(expect.objectContaining({ id: 'l1' }))
+    expect(auth.noteFailure).not.toHaveBeenCalled()
+  })
+
+  it('counts a wrong password or an unknown link the same way', async () => {
+    expect(await tryIt('tok123', 'plum-otter-river-42')).toBe('wrong password')
+    expect(await tryIt('nope', 'plum-otter-river-41')).toBe('wrong password')
+    expect(auth.noteFailure).toHaveBeenCalledTimes(2)
+    expect(auth.signInAllowed).toHaveBeenCalledWith('link:')
+    expect(auth.unlockLink).not.toHaveBeenCalled()
+  })
+
+  it('never opens a link without a password', async () => {
+    store.getTripByToken.mockResolvedValue(trip({ links: [link({ password: '' })] }))
+    expect(await tryIt('tok123', '')).toBe('wrong password')
+    expect(auth.unlockLink).not.toHaveBeenCalled()
+  })
+
+  it('does not check while locked out', async () => {
+    auth.allowed = false
+    expect(await actions.openLink('tok123', null, form('plum-otter-river-41'))).toBe('too many tries. wait 15 minutes')
+    expect(store.getTripByToken).not.toHaveBeenCalled()
+    expect(auth.unlockLink).not.toHaveBeenCalled()
   })
 })
 
