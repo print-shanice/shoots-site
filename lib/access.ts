@@ -55,7 +55,7 @@ export function downloadHref(trip: Trip, photo: Photo, token?: string): string {
 }
 
 /** Props a client component needs to render one photo. */
-export interface PhotoProps { id: string; href: string; src: string; srcSet: string; width: number; height: number; blur: string; hidden: boolean; vt: string }
+export interface PhotoProps { id: string; href: string; src: string; srcSet: string; width: number; height: number; blur: string; hidden: boolean; vt: string; place: string }
 
 export function photoProps(trip: Trip, p: Photo, base: string, token?: string): PhotoProps {
   return {
@@ -68,5 +68,6 @@ export function photoProps(trip: Trip, p: Photo, base: string, token?: string): 
     blur: p.blur,
     hidden: p.hidden,
     vt: `p-${trip.slug}-${p.id}`,
+    place: p.place,
   }
 }

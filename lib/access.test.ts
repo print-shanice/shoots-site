@@ -91,7 +91,7 @@ describe('urls', () => {
   })
 
   it('builds the props a photo needs', () => {
-    expect(photoProps(t, p, '/trip/alps-2026')).toMatchObject({
+    expect(photoProps(t, photo('a', { version: 'abc', place: 'gornergrat' }), '/trip/alps-2026')).toMatchObject({
       id: 'a',
       href: '/trip/alps-2026/a',
       src: '/media/alps-2026/a/1280?v=abc',
@@ -99,6 +99,7 @@ describe('urls', () => {
       height: 2000,
       hidden: false,
       vt: 'p-alps-2026-a',
+      place: 'gornergrat',
     })
     expect(photoProps(t, p, '/t/tok123', 'tok123').src).toBe('/media/alps-2026/a/1280?v=abc&k=tok123')
   })
