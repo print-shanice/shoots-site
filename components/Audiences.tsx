@@ -2,6 +2,7 @@
 
 import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
 import Rows, { type RowsMode } from './Rows'
+import { PlayList } from './Slideshow'
 import {
   createLink, deleteLink, extendLink, newLinkPassword, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos, setVisibility,
 } from '@/app/actions'
@@ -184,6 +185,8 @@ export default function Audiences({
 
 
   const shown = useMemo(() => (current === ME || mode === 'pick' ? photos : photos.filter((p) => chosen.has(p.id))), [photos, current, mode, chosen])
+  // play shows what this audience sees
+  const playing = useMemo(() => (current === ME ? photos : photos.filter((p) => chosen.has(p.id))), [photos, current, chosen])
   const rowsMode: RowsMode = current === ME ? 'me' : mode === 'pick' ? 'pick' : 'view'
   const everyone = current === EVERYONE
   const ended = !!link && linkEnded(link.expires)
@@ -217,7 +220,7 @@ export default function Audiences({
   return (
     <>
       <header className="trip-head" data-reveal>
-        {title}
+        <PlayList value={playing}>{title}</PlayList>
         <div className="controls audience">
           <div className="lenses" role="group" aria-label="who sees it">
             {seg(current === ME, () => go(ME), <>me <span className="n">{photos.length}</span></>)}
