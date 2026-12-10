@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition, ViewTransition } from 'reac
 import { makeCover, setHidden, setPhotoPlace } from '@/app/actions'
 import { PageMark } from './Curtain'
 import { GLIDE_EVENT, glide, type Glide } from './glide'
-import { FROM, markReturn } from './scrollMemory'
+import { FROM, markReturn, showing } from './scrollMemory'
 import type { PhotoProps } from '@/lib/access'
 
 interface Props {
@@ -86,6 +86,8 @@ export default function PhotoView(p: Props) {
       window.removeEventListener(GLIDE_EVENT, onGlide)
     }
   })
+
+  useEffect(() => showing(p.back, p.photo.vt), [p.back, p.photo.vt])
 
   // prefetch neighbouring photos
   useEffect(() => {

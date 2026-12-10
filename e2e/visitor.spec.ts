@@ -174,6 +174,55 @@ test('going back glides the photo into its place in the strip', async ({ page })
   await expect(page.locator('[data-drift]')).toHaveCount(0)
 })
 
+test('the strip follows the photos stepped through, so back lands where you are', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  await open(page, '/')
+  const strip = page.getByRole('region', { name: 'alps 2026' }).locator('[data-strip]')
+  expect(await strip.evaluate((s) => s.scrollLeft)).toBe(0)
+  await page.getByRole('link', { name: 'alps 2026, photo 1 of 7' }).click()
+  await expect(page).toHaveURL('/trip/alps-2026/a01?from=home')
+  await expect(page.locator('.hero img.hi')).toHaveJSProperty('complete', true)
+  await settled(page)
+  for (let i = 2; i <= 6; i++) {
+    await page.keyboard.press('ArrowRight')
+    await expect(page).toHaveURL(`/trip/alps-2026/a0${i}?from=home`)
+    await settled(page)
+  }
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/')
+  await settled(page)
+  const box = await strip.evaluate((s) => {
+    const f = s.querySelector<HTMLElement>('.frame[data-vt$="a06"]')!.getBoundingClientRect()
+    const r = s.getBoundingClientRect()
+    return { left: f.left - r.left, right: r.right - f.right }
+  })
+  expect(box.left).toBeGreaterThanOrEqual(-1)
+  expect(box.right).toBeGreaterThanOrEqual(-1)
+})
+
+test('a trip page scrolls to the photo stepped to', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 })
+  await open(page, '/trip/alps-2026')
+  await page.locator('.rows .tile a').first().click()
+  await expect(page).toHaveURL('/trip/alps-2026/a01')
+  await expect(page.locator('.hero img.hi')).toHaveJSProperty('complete', true)
+  await settled(page)
+  for (let i = 2; i <= 7; i++) {
+    await page.keyboard.press('ArrowRight')
+    await expect(page).toHaveURL(`/trip/alps-2026/a0${i}`)
+    await settled(page)
+  }
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/trip/alps-2026')
+  await settled(page)
+  const box = await page.locator('.frame[data-vt$="a07"]').evaluate((f) => {
+    const r = f.getBoundingClientRect()
+    return { top: r.top, bottom: r.bottom, vh: window.innerHeight }
+  })
+  expect(box.top).toBeGreaterThanOrEqual(0)
+  expect(box.bottom).toBeLessThanOrEqual(box.vh)
+})
+
 test('esc pressed during a slide still goes back', async ({ page }) => {
   await open(page, '/trip/alps-2026')
   await page.locator('.rows .tile a').first().click()
