@@ -3,7 +3,7 @@
 // bucket at <trip>/<id>/<version>/<size>.<ext> and are streamed after an access check.
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import type { Photo, ShareLink, Size, Store, Trip } from '../types'
-import { newToken } from '../util'
+import { linkEnd, newPassword, newToken } from '../util'
 import { extension } from '../images'
 
 let client: SupabaseClient | null = null
@@ -15,7 +15,7 @@ function sb() {
 }
 
 interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; downloads: boolean; year: number }
-interface LinkRow { id: string; trip: string; token: string; name: string; downloads: boolean; position: number }
+interface LinkRow { id: string; trip: string; token: string; name: string; downloads: boolean; position: number; password: string; expires_at: string }
 interface LinkPhotoRow { link: string; photo: string }
 interface PhotoRow { trip: string; id: string; width: number; height: number; place: string; hidden: boolean; position: number; version: string; blur: string }
 
@@ -26,7 +26,10 @@ function toTrip(t: TripRow, rows: PhotoRow[], links: LinkRow[], linked: LinkPhot
     .map((p) => ({ id: p.id, file: p.id, width: p.width, height: p.height, place: p.place ?? '', hidden: p.hidden, version: p.version, blur: p.blur ?? '' }))
   const toLink = (l: LinkRow): ShareLink => {
     const ids = new Set(linked.filter((r) => r.link === l.id).map((r) => r.photo))
-    return { id: l.id, token: l.token, name: l.name, downloads: l.downloads, photos: photos.filter((p) => ids.has(p.id)).map((p) => p.id) }
+    return {
+      id: l.id, token: l.token, name: l.name, downloads: l.downloads, photos: photos.filter((p) => ids.has(p.id)).map((p) => p.id),
+      password: l.password ?? '', expires: l.expires_at ? new Date(l.expires_at).toISOString() : '',
+    }
   }
   const own = links.filter((l) => l.trip === t.slug).sort((a, b) => a.position - b.position)
   return { slug: t.slug, name: t.name, places: t.places ?? '', visibility: t.visibility, downloads: t.downloads, photos, links: own.map(toLink) }
@@ -106,8 +109,10 @@ export const supabaseStore: Store = {
     const { data: trip } = await sb().from('trips').select('slug').eq('slug', slug).maybeSingle()
     if (!trip) return null
     const { count } = await sb().from('links').select('id', { count: 'exact', head: true }).eq('trip', slug)
-    const link: ShareLink = { id: newToken(), token: newToken(), name: name.trim(), downloads: false, photos: [] }
-    await check(sb().from('links').insert({ id: link.id, trip: slug, token: link.token, name: link.name, downloads: false, position: count ?? 0 }))
+    const link: ShareLink = { id: newToken(), token: newToken(), name: name.trim(), downloads: false, photos: [], password: newPassword(), expires: linkEnd() }
+    await check(sb().from('links').insert({
+      id: link.id, trip: slug, token: link.token, name: link.name, downloads: false, position: count ?? 0, password: link.password, expires_at: link.expires,
+    }))
     return link
   },
   async updateLink(slug, id, patch) {
@@ -115,6 +120,8 @@ export const supabaseStore: Store = {
     if (patch.name !== undefined) row.name = patch.name.trim()
     if (patch.downloads !== undefined) row.downloads = patch.downloads
     if (patch.newToken) row.token = newToken()
+    if (patch.password) row.password = patch.password
+    if (patch.expires) row.expires_at = patch.expires
     if (Object.keys(row).length) await check(sb().from('links').update(row).eq('trip', slug).eq('id', id))
   },
   async setLinkPhotos(slug, id, ids, included) {

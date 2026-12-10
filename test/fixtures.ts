@@ -19,5 +19,5 @@ export function trip(over: Partial<Trip> = {}): Trip {
 
 /** shares a and the publicly hidden b */
 export function link(over: Partial<ShareLink> = {}): ShareLink {
-  return { id: 'l1', token: 'tok123', name: 'friends', downloads: false, photos: ['a', 'b'], ...over }
+  return { id: 'l1', token: 'tok123', name: 'friends', downloads: false, photos: ['a', 'b'], password: 'plum-otter-river-41', expires: '2999-01-01T00:00:00.000Z', ...over }
 }

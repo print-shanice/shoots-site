@@ -25,15 +25,22 @@ create table if not exists photos (
   primary key (trip, id)
 );
 
--- share links: each has its own photos and download setting
+-- share links: each has its own photos, download setting, password and end
 create table if not exists links (
-  id         text primary key,
-  trip       text not null references trips(slug) on delete cascade,
-  token      text not null unique,
-  name       text not null default '',
-  downloads  boolean not null default false,
-  position   int  not null default 0
+  id          text primary key,
+  trip        text not null references trips(slug) on delete cascade,
+  token       text not null unique,
+  name        text not null default '',
+  downloads   boolean not null default false,
+  position    int  not null default 0,
+  password    text not null default '',  -- shown to the owner, asked of visitors; empty opens nothing
+  expires_at  timestamptz not null default now() + interval '7 days'
 );
+
+-- links made before passwords: give each a password and a week
+alter table links add column if not exists password text not null default '';
+alter table links add column if not exists expires_at timestamptz not null default now() + interval '7 days';
+update links set password = substr(md5(random()::text || id), 1, 12) where password = '';
 
 create table if not exists link_photos (
   link   text not null references links(id) on delete cascade,

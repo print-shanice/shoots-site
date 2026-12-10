@@ -18,6 +18,8 @@ export interface ShareLink {
   name: string
   downloads: boolean
   photos: string[] // photo ids, in trip order
+  password: string // asked for before anything is shown
+  expires: string // ISO time the link stops working
 }
 
 export interface Trip {
@@ -41,6 +43,8 @@ export interface LinkPatch {
   name?: string
   downloads?: boolean
   newToken?: boolean
+  password?: string
+  expires?: string
 }
 
 export interface PhotoPatch {

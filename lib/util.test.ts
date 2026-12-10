@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { byName, newToken, safeEqual, slugify } from './util'
+import { byName, linkEnd, newPassword, newToken, safeEqual, slugify } from './util'
+import { WORDS } from './words'
 
 describe('slugify', () => {
   it.each([
@@ -18,6 +19,31 @@ describe('newToken', () => {
     const a = newToken()
     expect(a).toMatch(/^[A-Za-z0-9_-]{12}$/)
     expect(newToken()).not.toBe(a)
+  })
+})
+
+describe('newPassword', () => {
+  it('is three listed words and a two-digit number', () => {
+    const seen = new Set<string>()
+    for (let i = 0; i < 50; i++) {
+      const pw = newPassword()
+      const [a, b, c, n] = pw.split('-')
+      expect([a, b, c].every((w) => WORDS.includes(w))).toBe(true)
+      expect(n).toMatch(/^\d\d$/)
+      seen.add(pw)
+    }
+    expect(seen.size).toBe(50)
+  })
+
+  it('draws from 256 distinct lowercase words', () => {
+    expect(new Set(WORDS).size).toBe(256)
+    expect(WORDS.every((w) => /^[a-z]+$/.test(w))).toBe(true)
+  })
+})
+
+describe('linkEnd', () => {
+  it('is a week after the given time', () => {
+    expect(linkEnd(Date.UTC(2026, 11, 10, 12))).toBe('2026-12-17T12:00:00.000Z')
   })
 })
 

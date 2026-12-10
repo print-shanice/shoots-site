@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { trip } from '@/test/fixtures'
+import { link, trip } from '@/test/fixtures'
 
 const auth = vi.hoisted(() => ({
   owner: true,
@@ -138,13 +138,13 @@ describe('share links', () => {
     store.getTrip.mockResolvedValue(trip({ links: [] }))
     expect(await actions.createLink('alps-2026')).toBe('new')
     expect(store.createLink).toHaveBeenLastCalledWith('alps-2026', 'new link')
-    store.getTrip.mockResolvedValue(trip({ links: [{ id: 'x', token: 'x', name: 'new link', downloads: false, photos: [] }] }))
+    store.getTrip.mockResolvedValue(trip({ links: [link({ id: 'x', token: 'x', name: 'new link' })] }))
     await actions.createLink('alps-2026')
     expect(store.createLink).toHaveBeenLastCalledWith('alps-2026', 'new link 2')
   })
 
   it('stops at 50 links and ignores unknown trips', async () => {
-    const links = Array.from({ length: 50 }, (_, i) => ({ id: `${i}`, token: `${i}`, name: `${i}`, downloads: false, photos: [] }))
+    const links = Array.from({ length: 50 }, (_, i) => link({ id: `${i}`, token: `${i}`, name: `${i}` }))
     store.getTrip.mockResolvedValue(trip({ links }))
     expect(await actions.createLink('alps-2026')).toBeNull()
     store.getTrip.mockResolvedValue(null)

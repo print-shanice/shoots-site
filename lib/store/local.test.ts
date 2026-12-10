@@ -146,6 +146,11 @@ describe('share links', () => {
     const b = (await localStore.createLink('alps-2026', 'mum'))!
     expect(a).toMatchObject({ name: 'lena & jo', downloads: false, photos: [] })
     expect(a.token).toMatch(/^[\w-]{12}$/)
+    expect(a.password).toMatch(/^[a-z]+-[a-z]+-[a-z]+-\d\d$/)
+    expect(a.password).not.toBe(b.password)
+    const days = (Date.parse(a.expires) - Date.now()) / 86_400_000
+    expect(days).toBeGreaterThan(6.99)
+    expect(days).toBeLessThanOrEqual(7)
     expect(a.id).not.toBe(b.id)
     expect(a.token).not.toBe(b.token)
     expect((await localStore.getTrip('alps-2026'))!.links.map((l) => l.name)).toEqual(['lena & jo', 'mum'])
@@ -173,6 +178,27 @@ describe('share links', () => {
     await localStore.deleteLink('alps-2026', l.id)
     expect((await localStore.getTrip('alps-2026'))!.links).toEqual([])
     expect(await localStore.getTripByToken(after.token)).toBeNull()
+  })
+
+  it('sets a new password and end', async () => {
+    const l = (await localStore.createLink('alps-2026', 'x'))!
+    await localStore.updateLink('alps-2026', l.id, { password: 'new-pass-word-12', expires: '2030-01-01T00:00:00.000Z' })
+    expect((await localStore.getTrip('alps-2026'))!.links[0]).toMatchObject({ token: l.token, password: 'new-pass-word-12', expires: '2030-01-01T00:00:00.000Z' })
+  })
+
+  it('gives links saved before passwords a password and a week', async () => {
+    const l = (await localStore.createLink('alps-2026', 'x'))!
+    const s = JSON.parse(await readFile(data, 'utf8'))
+    delete s.trips['alps-2026'].links[0].password
+    delete s.trips['alps-2026'].links[0].expires
+    await writeFile(data, JSON.stringify(s))
+    vi.resetModules()
+    const { localStore: fresh } = await import('./local')
+    const after = (await fresh.getTrip('alps-2026'))!.links[0]
+    expect(after.token).toBe(l.token)
+    expect(after.password).toMatch(/^[a-z]+-[a-z]+-[a-z]+-\d\d$/)
+    expect(Date.parse(after.expires)).toBeGreaterThan(Date.now() + 6.99 * 86_400_000)
+    expect(JSON.parse(await readFile(data, 'utf8')).trips['alps-2026'].links[0].password).toBe(after.password)
   })
 
   it('ignores unknown trips and links', async () => {

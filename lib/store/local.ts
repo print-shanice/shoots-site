@@ -5,7 +5,7 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import type { LinkPatch, Photo, PhotoPatch, ShareLink, Size, Store, Trip, TripPatch, Visibility } from '../types'
 import { SCREEN_SIZES } from '../types'
-import { byName, newToken, slugify } from '../util'
+import { byName, linkEnd, newPassword, newToken, slugify } from '../util'
 import { extension, probe, renderAll } from '../images'
 
 const ROOT = process.env.SHOOTS_DIR || path.resolve(/*turbopackIgnore: true*/ process.cwd(), '..')
@@ -118,17 +118,25 @@ async function scan(): Promise<Scan> {
   })
 }
 
-/** A trip saved before share links: "link only" becomes private with one link holding its public photos. */
+/** Older settings: a "link only" trip becomes private with one link holding its public photos, and
+ *  links made before passwords get one, ending a week from now. */
 function migrate(t: TripState, photos: Photo[]): boolean {
-  if (t.links) return false
-  t.links = []
-  if (t.visibility === 'link' && t.token) {
-    t.links.push({ id: newToken(), token: t.token, name: 'link', downloads: t.downloads, photos: photos.filter((p) => !p.hidden).map((p) => p.id) })
-    t.visibility = 'private'
-    t.downloads = false
+  let changed = false
+  if (!t.links) {
+    t.links = []
+    if (t.visibility === 'link' && t.token) {
+      t.links.push({ id: newToken(), token: t.token, name: 'link', downloads: t.downloads, photos: photos.filter((p) => !p.hidden).map((p) => p.id), password: '', expires: '' })
+      t.visibility = 'private'
+      t.downloads = false
+    }
+    delete t.token
+    changed = true
   }
-  delete t.token
-  return true
+  for (const l of t.links) {
+    if (!l.password) { l.password = newPassword(); changed = true }
+    if (!l.expires) { l.expires = linkEnd(); changed = true }
+  }
+  return changed
 }
 
 const cachePath = (slug: string, p: Photo, size: Size) => path.join(/*turbopackIgnore: true*/ CACHE, slug, p.id, p.version, `${size}.${extension(size)}`)
@@ -211,7 +219,7 @@ export const localStore: Store = {
     await mutate((s) => {
       const t = s.trips[slug]
       if (!t) return
-      made = { id: newToken(), token: newToken(), name: name.trim(), downloads: false, photos: [] }
+      made = { id: newToken(), token: newToken(), name: name.trim(), downloads: false, photos: [], password: newPassword(), expires: linkEnd() }
       ;(t.links ??= []).push(made)
     })
     return made
@@ -223,6 +231,8 @@ export const localStore: Store = {
       if (patch.name !== undefined) l.name = patch.name.trim()
       if (patch.downloads !== undefined) l.downloads = patch.downloads
       if (patch.newToken) l.token = newToken()
+      if (patch.password) l.password = patch.password
+      if (patch.expires) l.expires = patch.expires
     })
   },
   async setLinkPhotos(slug, id, ids, included) {

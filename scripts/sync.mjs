@@ -150,7 +150,10 @@ for (const d of dirs) {
   if (created) {
     const known = new Set(ids.map((p) => p.id))
     for (const [i, l] of (ls?.links ?? []).entries()) {
-      await must(sb.from('links').insert({ id: l.id, trip: slug, token: l.token, name: l.name, downloads: l.downloads, position: i }))
+      await must(sb.from('links').insert({
+        id: l.id, trip: slug, token: l.token, name: l.name, downloads: l.downloads, position: i,
+        ...(l.password && { password: l.password }), ...(l.expires && { expires_at: l.expires }),
+      }))
       const rows = l.photos.filter((id) => known.has(id)).map((photo) => ({ link: l.id, trip: slug, photo }))
       if (rows.length) await must(sb.from('link_photos').insert(rows))
     }
