@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PhotoProps } from '@/lib/access'
-import { around, wrap } from '@/lib/slideshow'
+import { around } from '@/lib/slideshow'
 
 const TITLE_UP = 500
 const TITLE_GONE = 3100
@@ -48,7 +48,7 @@ export default function Play({ name, photos: own }: { name: string; photos: Phot
   )
 }
 
-type Phase = 'title' | 'up' | 'gone' | 'photos'
+type Phase = 'title' | 'up' | 'gone' | 'photos' | 'end'
 
 function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; onDone: () => void }) {
   const n = photos.length
@@ -72,9 +72,16 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
     idle.current = window.setTimeout(() => setAwake(false), IDLE)
   }
   const step = (d: number) => {
-    if (phase !== 'photos' || n < 2) return
+    const to = cur + d
+    if (phase !== 'photos' || to < 0 || to >= n) return
     setLeaving(cur)
-    setCur(wrap(cur + d, n))
+    setCur(to)
+  }
+  // after the last photo: fade to the background, then close
+  const next = () => {
+    if (cur < n - 1) return step(1)
+    setPhase('end')
+    window.setTimeout(() => latest.current.close(), FADE)
   }
   const toggle = () => { setRunning((r) => !r); wake() }
   const close = () => {
@@ -150,6 +157,7 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
 
   // the old place fades out at once; the new one once the photo is mostly in
   useEffect(() => {
+    if (phase === 'end') setPlace((p) => ({ ...p, on: false }))
     if (phase !== 'photos') return
     setPlace((p) => ({ ...p, on: false }))
     const text = photos[cur].place
@@ -182,6 +190,7 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
   }
 
   const live = phase === 'photos'
+  const titled = phase === 'title' || phase === 'up' || phase === 'gone'
   const cls = ['show', shown && 'in', (awake || !running) && 'awake', waiting && 'waiting'].filter(Boolean).join(' ')
   return (
     <div ref={root} className={cls} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} onPointerMove={onPointerMove}>
@@ -190,7 +199,7 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
           <img
             key={photos[i].id}
             data-i={i}
-            className={live && i === cur ? 'on' : i === leaving ? 'under' : undefined}
+            className={i === cur && phase === 'end' ? 'out' : live && i === cur ? 'on' : i === leaving ? 'under' : undefined}
             src={photos[i].src}
             srcSet={photos[i].srcSet}
             sizes="100vw"
@@ -201,7 +210,7 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
             draggable={false}
           />
         ))}
-        {!live && (
+        {titled && (
           <div className={`show-title ${phase}`}>
             <h2 className="serif" aria-label={name}>
               {[...name].map((ch, i) => <span key={i} aria-hidden="true" style={{ '--i': i } as React.CSSProperties}>{ch === ' ' ? ' ' : ch}</span>)}
@@ -218,12 +227,12 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
           <button type="button" className="text-btn" onClick={close}>close</button>
         </span>
         <div className="show-time">
-          {live && (
+          {!titled && (
             <div
               key={cur}
               className="show-fill"
               style={{ animationPlayState: running ? 'running' : 'paused' }}
-              onAnimationEnd={() => step(1)}
+              onAnimationEnd={next}
             />
           )}
         </div>

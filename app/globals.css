@@ -384,6 +384,7 @@ html.showing { overflow: hidden; scrollbar-gutter: auto; }
 }
 .show-stage > img.on { opacity: 1; z-index: 2; transition: opacity 1.4s var(--glide); }
 .show-stage > img.under { opacity: 1; z-index: 1; }
+.show-stage > img.out { opacity: 0; z-index: 2; transition: opacity 1.4s var(--glide); }
 .show-rabbits { position: absolute; left: 50%; top: 50%; z-index: 4; width: clamp(160px, 24vmin, 224px); translate: -50% -50%; filter: invert(1); opacity: 0; transition: opacity .3s ease; pointer-events: none; }
 .show.waiting .show-rabbits { opacity: 1; }
 .show-title { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; transition: opacity .9s var(--glide); }

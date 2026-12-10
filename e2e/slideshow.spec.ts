@@ -27,9 +27,8 @@ test.describe('visitor', () => {
 
     await page.keyboard.press('ArrowLeft')
     await expect(count).toHaveText('1 of 7')
+    // no wrapping past the first photo
     await page.keyboard.press('ArrowLeft')
-    await expect(count).toHaveText('7 of 7')
-    await page.keyboard.press('ArrowRight')
     await expect(count).toHaveText('1 of 7')
 
     await page.keyboard.press(' ')
@@ -53,6 +52,21 @@ test.describe('visitor', () => {
     await page.mouse.move(420, 320)
     await show.getByRole('button', { name: 'close' }).click()
     await expect(show).toHaveCount(0)
+  })
+
+  test('ends on its own after the last photo', async ({ page }) => {
+    await open(page, '/trip/alps-2026')
+    const show = await play(page, 'alps 2026')
+    for (let i = 2; i <= 7; i++) {
+      await page.keyboard.press('ArrowRight')
+      await expect(show.locator('.show-count')).toHaveText(`${i} of 7`)
+    }
+    // no wrapping past the last one either
+    await page.keyboard.press('ArrowRight')
+    await expect(show.locator('.show-count')).toHaveText('7 of 7')
+    await expect(show).toHaveCount(0, { timeout: 10_000 })
+    await expect(page).toHaveURL('/trip/alps-2026')
+    await expect(page.locator('html')).not.toHaveClass(/showing/)
   })
 
   test('a share link plays only its photos', async ({ page }) => {
