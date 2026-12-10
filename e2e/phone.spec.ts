@@ -61,3 +61,14 @@ test('a landscape photo never runs off a tall phone screen', async ({ page }) =>
   expect(s.w / s.h).toBeCloseTo(1.5, 1)
   expect(s.right).toBeLessThan(s.room - 24)
 })
+
+test('the home-screen app keeps the page clear of the status bar blur', async ({ page }) => {
+  await expect.poll(async () => (await page.request.get('/manifest.webmanifest')).status()).toBe(200)
+  // iOS sets navigator.standalone in a home-screen app
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  await open(page, '/')
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(1)
+  expect(await page.locator('.mast').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(40)
+  await open(page, '/trip/alps-2026/a01')
+  expect(await page.locator('.viewer .topnav').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(40)
+})

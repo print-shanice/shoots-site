@@ -16,10 +16,11 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width', initialScale: 1 }
 
-// Inline script that runs before hydration: sets data-loaded on .frame/.hero images when they load or
+// Inline script that runs before hydration: marks the home-screen app (html.app), sets data-loaded on .frame/.hero images when they load or
 // fail (load events don't reach window, so it listens on document in the capture phase). Images ready
 // within 150 ms of insertion also get data-quick, which skips the fade.
 const photoLoaded = `document.documentElement.classList.add('js');
+if(navigator.standalone||matchMedia('(display-mode: standalone)').matches)document.documentElement.classList.add('app');
 (function(){var Q=150;
 function mark(i,quick){if(quick)i.setAttribute('data-quick','');i.setAttribute('data-loaded','')}
 function seen(i){if(i.__t)return;i.__t=performance.now();if(i.complete&&i.naturalWidth)mark(i,true)}

@@ -20,10 +20,12 @@
   --title-size: clamp(30px, min(3.6vw, 6vh), 56px);
   --chapter-top: clamp(20px, 3.2vh, 36px);
   --chapter-extra: 0px; /* extra line when places wrap on narrow screens */
-  --above: calc(26px + var(--mast-size) * .86 + 11px);
+  --top-clear: 0px; /* home-screen app: room below the status bar's blur */
+  --above: calc(26px + var(--top-clear) + var(--mast-size) * .86 + 11px);
   --chrome: calc(var(--chapter-top) + var(--title-size) * .95 + var(--chapter-extra) + 12px + 24px + 8px);
   --strip-h: clamp(150px, calc((100svh - var(--above) - 16px) / 2 - var(--chrome)), 320px);
 }
+html.app { --top-clear: 28px; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
@@ -43,7 +45,7 @@ h1, h2, p, figure { margin: 0; font-weight: 400; }
   font-family: var(--serif); font-weight: 400; -webkit-text-stroke: .35px currentColor;
 }
 .grey { color: var(--grey); }
-.page { min-height: 100vh; min-height: 100dvh; padding: 26px var(--pad) 88px; display: flex; flex-direction: column; }
+.page { min-height: 100vh; min-height: 100dvh; padding: calc(26px + var(--top-clear)) var(--pad) 88px; display: flex; flex-direction: column; }
 
 /* text buttons */
 .text-btn { background: none; border: 0; padding: 0; font: inherit; text-transform: inherit; color: var(--petrol); cursor: pointer; min-height: 44px; transition: color .2s ease, opacity .2s ease; }
@@ -180,7 +182,7 @@ html.curtained { overflow: hidden; }
 .tag-inline { background: var(--oxblood); color: #fff; font-size: 13px; padding: 2px 8px; }
 
 /* photo view */
-.viewer { height: 100vh; height: 100dvh; padding: 22px var(--pad) 18px; display: flex; flex-direction: column; gap: 18px; }
+.viewer { height: 100vh; height: 100dvh; padding: calc(22px + var(--top-clear)) var(--pad) 18px; display: flex; flex-direction: column; gap: 18px; }
 .viewer-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; container-type: size; touch-action: pan-y pinch-zoom; }
 .hero { position: relative; aspect-ratio: var(--ar); width: min(100cqw, 100cqh * var(--ar)); overflow: hidden; background: #f7f6f8 url(/loading.webp) center / auto 96px no-repeat; }
 .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity .35s ease; }
@@ -294,12 +296,12 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
     --chapter-extra: 28px;
     --mast-size: 44px;
     --chapter-top: 12px;
-    --above: calc(16px + var(--mast-size) * .86 + 11px);
+    --above: calc(16px + var(--top-clear) + var(--mast-size) * .86 + 11px);
     --chrome: calc(var(--chapter-top) + var(--title-size) * .95 + var(--chapter-extra) + 10px + 16px + 4px);
     /* also capped by the width, so a 3:2 photo leaves the next one peeking (tall screens: home-screen app) */
     --strip-h: clamp(150px, min(calc((100svh - var(--above) - 16px) / 2 - var(--chrome)), calc((100vw - var(--pad)) * .58)), 320px);
   }
-  .page { padding-top: 16px; }
+  .page { padding-top: calc(16px + var(--top-clear)); }
   .chapter { gap: 10px; padding-bottom: 4px; }
   .scrub { height: 12px; }
   /* strips run edge to edge and settle on a whole photo */
