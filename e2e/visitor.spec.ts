@@ -128,6 +128,43 @@ test('a photo opened from the front page goes back there', async ({ page }) => {
   await expect(page).toHaveURL('/')
 })
 
+test('going back glides the photo into its place in the strip', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  await open(page, '/')
+  const strip = page.getByRole('region', { name: 'lisbon 2025' }).locator('[data-strip]')
+  const link = page.getByRole('link', { name: 'lisbon 2025, photo 4 of 6' })
+  await link.scrollIntoViewIfNeeded()
+  const left = await strip.evaluate((s) => s.scrollLeft)
+  expect(left).toBeGreaterThan(0)
+  await link.click()
+  await expect(page).toHaveURL('/trip/lisbon-2025/l04?from=home')
+  await settled(page)
+
+  await recordTransitions(page)
+  await page.keyboard.press('Escape')
+  const [vt] = await transitions(page)
+  await expect(page).toHaveURL('/')
+  expect(vt.anims.find((a) => a.pseudo === '::view-transition-group(glide-photo)')).toMatchObject({ duration: 750 })
+  // the strip's other photos drift in
+  expect(vt.anims.filter((a) => a.on.split(' ').includes('frame') && a.props.includes('translate')).length).toBeGreaterThan(0)
+  // scroll is restored before the strip is captured, so the photo lands in the right place
+  expect(await strip.evaluate((s) => s.scrollLeft)).toBe(left)
+  await settled(page)
+  await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0)
+  await expect(page.locator('[data-drift]')).toHaveCount(0)
+})
+
+test('esc pressed during a slide still goes back', async ({ page }) => {
+  await open(page, '/trip/alps-2026')
+  await page.locator('.rows .tile a').first().click()
+  await expect(page).toHaveURL('/trip/alps-2026/a01')
+  await settled(page)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/trip/alps-2026')
+  await expect(page.locator('.rows')).toBeVisible()
+})
+
 test('downloads only where allowed', async ({ page, request }) => {
   const res = await request.get('/download/alps-2026/a01')
   expect(res.status()).toBe(200)

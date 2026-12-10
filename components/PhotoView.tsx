@@ -49,7 +49,7 @@ export default function PhotoView(p: Props) {
     markReturn(p.back)
     let from: string | null = null
     try { from = sessionStorage.getItem(FROM) } catch {}
-    if (from === p.back && window.history.length > 1) router.back()
+    if (from === p.back && window.history.length > 1) glide('back', () => router.back(), p.photo.vt)
     else router.push(p.back, { scroll: false, transitionTypes: ['back'] })
   }
 
@@ -76,7 +76,8 @@ export default function PhotoView(p: Props) {
     // a step asked for while the last one was still sliding
     const onGlide = (e: Event) => {
       const k = (e as CustomEvent<Glide>).detail
-      go(k === 'next' ? p.next : p.prev, k)
+      if (k === 'back') goBack()
+      else go(k === 'next' ? p.next : p.prev, k)
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener(GLIDE_EVENT, onGlide)

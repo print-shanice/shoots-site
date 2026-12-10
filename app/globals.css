@@ -267,6 +267,15 @@ html[data-glide="prev"] { --roll: 10px; }
 ::view-transition-new(count-in) { animation: .52s var(--glide) .12s both roll-in; }
 @keyframes roll-out { to { translate: 0 var(--roll, -10px); opacity: 0; } }
 @keyframes roll-in { from { translate: 0 calc(var(--roll, -10px) * -1); opacity: 0; } }
+/* back: the photo shrinks into its frame while the page fades in around it */
+::view-transition-group(glide-photo) { animation-duration: .75s; animation-timing-function: var(--glide); }
+html[data-glide="back"]::view-transition-old(root) { animation: .2s ease-out both vt-out; }
+html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s both vt-in; }
+/* and the strip's other photos drift in towards it. translate, so the reveal's transform is untouched */
+.frame[data-drift] { animation: drift .6s cubic-bezier(.16, 1, .3, 1) .12s both; }
+.frame[data-drift="left"] { --drift: -28px; }
+.frame[data-drift="right"] { --drift: 28px; }
+@keyframes drift { from { translate: var(--drift) 0; } }
 
 @media (max-width: 700px) {
   .select-bar { gap: 16px; padding: 0 14px; bottom: 16px; }

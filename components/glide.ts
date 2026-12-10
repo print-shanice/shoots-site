@@ -1,14 +1,15 @@
 'use client'
 
 import { PAGE_EVENT } from './Curtain'
+import { restoreIfReturning, settleInView } from './scrollMemory'
 
 // Photo-page view transitions run by hand. React only animates enter/exit for a <ViewTransition>
 // above every DOM node of the inserted subtree, and the whole viewer remounts per photo, so
-// prev/next never animated.
+// prev/next never animated. Browser history navigations (back) aren't animated by React at all.
 //
 // Rendering is suppressed while the update callback runs, so it must not wait on rAF.
 
-export type Glide = 'next' | 'prev'
+export type Glide = 'next' | 'prev' | 'back'
 
 /** Fired with the step that was asked for while another one was still running. */
 export const GLIDE_EVENT = 'shoots:glide'
@@ -41,8 +42,8 @@ function canGlide() {
 const hero = () => document.querySelector('.viewer .hero')
 const count = () => document.querySelector('.viewer .count-n')
 
-/** Navigates with `go`, sliding the current photo out and the next one in; the count rolls. */
-export function glide(kind: Glide, go: () => void) {
+/** Navigates with `go`. next/prev slide the photos across; back shrinks the photo into its frame (`vt`). */
+export function glide(kind: Glide, go: () => void, vt?: string) {
   if (busy) {
     queued = kind
     return
@@ -50,8 +51,11 @@ export function glide(kind: Glide, go: () => void) {
   if (!canGlide()) return go()
   const root = document.documentElement
   const old = hero()
-  name(old, 'glide-out')
-  name(count(), 'count-out')
+  if (kind === 'back') name(old, 'glide-photo')
+  else {
+    name(old, 'glide-out')
+    name(count(), 'count-out')
+  }
   root.dataset.glide = kind
   busy = true
 
@@ -59,6 +63,7 @@ export function glide(kind: Glide, go: () => void) {
     const page = new Promise<void>((r) => window.addEventListener(PAGE_EVENT, () => r(), { once: true }))
     go()
     await within(page, PAGE_WAIT)
+    if (kind === 'back') return land(vt)
     const next = hero()
     if (!next || next === old) return
     name(next, 'glide-in')
@@ -74,4 +79,26 @@ export function glide(kind: Glide, go: () => void) {
     queued = null
     if (k) window.dispatchEvent(new CustomEvent<Glide>(GLIDE_EVENT, { detail: k }))
   })
+}
+
+/** Back: restore scroll now (not on the curtain's next frame), then hand the name to the photo's frame. */
+async function land(vt: string | undefined) {
+  restoreIfReturning()
+  settleInView()
+  const frame = vt ? document.querySelector<HTMLElement>(`.frame[data-vt="${CSS.escape(vt)}"]`) : null
+  if (!frame) return
+  name(frame, 'glide-photo')
+  // the strip's other photos drift in towards it
+  const strip = frame.closest('[data-strip]')
+  strip?.querySelectorAll<HTMLElement>('.frame').forEach((f) => {
+    if (f === frame) return
+    f.dataset.drift = f.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING ? 'left' : 'right'
+    const done = (e: AnimationEvent) => {
+      if (e.target !== f || e.animationName !== 'drift') return
+      f.removeEventListener('animationend', done)
+      delete f.dataset.drift
+    }
+    f.addEventListener('animationend', done)
+  })
+  await within(decoded(frame.querySelector('img')), IMAGE_WAIT)
 }

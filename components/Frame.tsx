@@ -12,7 +12,7 @@ export default function Frame({
 }) {
   return (
     <ViewTransition name={p.vt} share="morph" default="none">
-      <span className={`frame ${className}`} style={style}>
+      <span className={`frame ${className}`} style={style} data-vt={p.vt}>
         <img
           src={p.src}
           srcSet={p.srcSet}
