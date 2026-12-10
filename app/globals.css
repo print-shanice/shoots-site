@@ -289,7 +289,17 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
   .viewer-foot { grid-template-columns: 1fr 1fr; }
   .viewer-stage { margin: 0 calc(-1 * var(--pad)); }
   .viewer-foot > :nth-child(2) { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
-  :root { --chapter-extra: 28px; }
+  /* tighter masthead and chapter spacing so two trips fit with larger photos; keep --above and --chrome in step */
+  :root {
+    --chapter-extra: 28px;
+    --mast-size: 44px;
+    --chapter-top: 12px;
+    --above: calc(16px + var(--mast-size) * .86 + 11px);
+    --chrome: calc(var(--chapter-top) + var(--title-size) * .95 + var(--chapter-extra) + 10px + 16px + 4px);
+  }
+  .page { padding-top: 16px; }
+  .chapter { gap: 10px; padding-bottom: 4px; }
+  .scrub { height: 12px; }
   /* strips run edge to edge and settle on a whole photo */
   .strip-wrap { margin-left: calc(-1 * var(--pad)); }
   .strip { padding-left: var(--pad); scroll-padding-left: var(--pad); scroll-snap-type: x mandatory; }

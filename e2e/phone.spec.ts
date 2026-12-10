@@ -40,3 +40,12 @@ test('strips run to both screen edges and settle on a whole photo', async ({ pag
   expect(s.photo).toBe(20)
   expect(s.snap).toBe('x mandatory')
 })
+
+test('front page photos are large on a phone and two trips still fit', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 708 })
+  await open(page, '/')
+  const frame = await page.locator('.strip .frame').first().evaluate((f) => (f as HTMLElement).offsetHeight)
+  expect(frame).toBeGreaterThanOrEqual(205)
+  const bottom = await page.locator('section.chapter').nth(1).evaluate((el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight)
+  expect(bottom).toBeLessThanOrEqual(708)
+})
