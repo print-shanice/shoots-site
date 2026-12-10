@@ -96,6 +96,8 @@ export default function Curtain() {
 
   useEffect(() => {
     document.documentElement.classList.add('hydrated')
+    // scrollMemory restores positions on return; the browser's own restoration ran later and undid them
+    history.scrollRestoration = 'manual'
     const t = window.setTimeout(() => {
       if (pageLive) return
       pageLive = true
