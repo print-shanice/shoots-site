@@ -68,6 +68,7 @@ describe('owner check', () => {
     ['deleteLink', () => actions.deleteLink('alps-2026', 'l1')],
     ['setDownloads', () => actions.setDownloads('alps-2026', true)],
     ['setPlaces', () => actions.setPlaces('alps-2026', 'x')],
+    ['renameTrip', () => actions.renameTrip('alps-2026', 'x')],
     ['setOrder', () => actions.setOrder('alps-2026', ['a'])],
     ['setHidden', () => actions.setHidden('alps-2026', 'a', true)],
     ['setHiddenMany', () => actions.setHiddenMany('alps-2026', ['a'], true)],
@@ -109,7 +110,20 @@ describe('input validation', () => {
     expect(store.updateLink).toHaveBeenLastCalledWith('alps-2026', 'l1', { downloads: false })
   })
 
+  it('renames trips, one clean line', async () => {
+    await actions.renameTrip('alps-2026', '  seoul\n busan ')
+    expect(store.updateTrip).toHaveBeenLastCalledWith('alps-2026', { name: 'seoul busan' })
+  })
+
+  it('ignores empty names', async () => {
+    store.updateTrip.mockClear()
+    await actions.renameTrip('alps-2026', '  \n ')
+    expect(store.updateTrip).not.toHaveBeenCalled()
+  })
+
   it('caps text lengths', async () => {
+    await actions.renameTrip('alps-2026', 'n'.repeat(500))
+    expect(store.updateTrip.mock.lastCall![1].name).toHaveLength(80)
     await actions.setPlaces('alps-2026', 'p'.repeat(500))
     expect(store.updateTrip.mock.lastCall![1].places).toHaveLength(200)
     await actions.setPhotoPlace('alps-2026', 'a', 'p'.repeat(500))

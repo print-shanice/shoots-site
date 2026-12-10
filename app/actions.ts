@@ -73,6 +73,14 @@ export async function setPlaces(slug: string, places: string) {
   refresh()
 }
 
+export async function renameTrip(slug: string, name: string) {
+  await mustOwn()
+  const clean = String(name).replace(/\s+/g, ' ').trim().slice(0, 80)
+  if (!clean) return
+  await store.updateTrip(slug, { name: clean })
+  refresh()
+}
+
 export async function setOrder(slug: string, order: string[]) {
   await mustOwn()
   if (!validIds(order)) return
