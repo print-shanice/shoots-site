@@ -43,8 +43,10 @@ export default function Rows({ photos: initial, owner = false, slug }: { photos:
     return () => window.removeEventListener('keydown', onKey)
   }, [picked.size])
 
-  const target = width && width < 700 ? 180 : 260
-  const rows = width ? layout(photos, width, target) : []
+  // narrow screens: break rows nearest a width-based target, so a landscape photo spans the width
+  const narrow = width > 0 && width < 700
+  const target = narrow ? Math.min(260, Math.round(width * 0.6)) : 260
+  const rows = width ? layout(photos, width, target, { closest: narrow }) : []
 
   const save = (next: PhotoProps[]) => {
     setPhotos(next)

@@ -33,4 +33,41 @@ describe('layout', () => {
     const [one] = layout([ph(3, 2)], 1000, 260)
     expect(one.height).toBe(260)
   })
+
+  describe('closest', () => {
+    const land = ph(3, 2)
+    const port = ph(2, 3)
+
+    it('gives a landscape photo a row of its own when that is nearer the target', () => {
+      // alone: 233px, two side by side: 112px; target 209
+      const rows = layout([land, land, land], 349, 209, { closest: true })
+      expect(rows.map((r) => r.items.length)).toEqual([1, 1, 1])
+      expect(rows[0].height).toBeCloseTo(349 / 1.5, 6)
+    })
+
+    it('pairs portraits rather than going three across', () => {
+      const rows = layout([port, port, port, port], 349, 209, { closest: true })
+      expect(rows.map((r) => r.items.length)).toEqual([2, 2])
+    })
+
+    it('gives a panorama that follows its own row', () => {
+      const rows = layout([land, ph(4, 1), land], 349, 209, { closest: true })
+      expect(rows.map((r) => r.items.length)).toEqual([1, 1, 1])
+      expect(rows[1].height).toBeCloseTo(349 / 4, 6)
+    })
+
+    it('still fills the width on every row but the last and keeps the order', () => {
+      const rows = layout(photos, 349, 209, { closest: true })
+      for (const r of rows.slice(0, -1)) expect(rowWidth(r)).toBeCloseTo(349, 6)
+      expect(rows.flatMap((r) => r.items)).toEqual(photos)
+      const last = rows[rows.length - 1]
+      expect(rowWidth(last)).toBeLessThanOrEqual(349 + 1e-6)
+    })
+
+    it('matches the default layout when ending the row late is already nearest', () => {
+      // three across: 217px, two: 329px; target 260
+      const four = [land, land, land, land]
+      expect(layout(four, 1000, 260, { closest: true })).toEqual(layout(four, 1000, 260))
+    })
+  })
 })

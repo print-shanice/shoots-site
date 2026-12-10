@@ -15,3 +15,14 @@ test('rows below the fold are already shown on a touch screen', async ({ page })
   const opacities = await page.locator('.rows .row').evaluateAll((rs, ids) => ids.map((i) => getComputedStyle(rs[i]).opacity), below)
   expect(opacities).toEqual(below.map(() => '1'))
 })
+
+test('a landscape photo spans the width on a phone', async ({ page }) => {
+  await open(page, '/trip/alps-2026')
+  const first = await page.locator('.rows .row').first().evaluate((r) => ({
+    tiles: r.querySelectorAll('.tile').length,
+    width: (r.querySelector('.tile') as HTMLElement).offsetWidth,
+    room: (r.parentElement as HTMLElement).clientWidth,
+  }))
+  expect(first.tiles).toBe(1)
+  expect(Math.abs(first.width - first.room)).toBeLessThanOrEqual(1)
+})
