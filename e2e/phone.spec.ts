@@ -26,3 +26,17 @@ test('a landscape photo spans the width on a phone', async ({ page }) => {
   expect(first.tiles).toBe(1)
   expect(Math.abs(first.width - first.room)).toBeLessThanOrEqual(1)
 })
+
+test('strips run to both screen edges and settle on a whole photo', async ({ page }) => {
+  await open(page, '/')
+  const strip = page.locator('[data-strip]').first()
+  const s = await strip.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const first = el.querySelector(':scope > a')!.getBoundingClientRect()
+    return { left: r.left, right: r.right, photo: first.left, snap: getComputedStyle(el).scrollSnapType, vw: document.documentElement.clientWidth }
+  })
+  expect(s.left).toBe(0)
+  expect(s.right).toBe(s.vw)
+  expect(s.photo).toBe(20)
+  expect(s.snap).toBe('x mandatory')
+})

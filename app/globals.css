@@ -290,6 +290,10 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
   .viewer-stage { margin: 0 calc(-1 * var(--pad)); }
   .viewer-foot > :nth-child(2) { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
   :root { --chapter-extra: 28px; }
+  /* strips run edge to edge and settle on a whole photo */
+  .strip-wrap { margin-left: calc(-1 * var(--pad)); }
+  .strip { padding-left: var(--pad); scroll-padding-left: var(--pad); scroll-snap-type: x mandatory; }
+  .scrub { margin-left: var(--pad); }
 }
 
 @media (hover: none) {

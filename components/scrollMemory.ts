@@ -76,7 +76,8 @@ function follow(s: Storage) {
     if (strip) {
       const f = frame.getBoundingClientRect()
       const r = strip.getBoundingClientRect()
-      if (f.left < r.left - 1 || f.right > r.right + 1) scrollStrip(strip, strip.scrollLeft + f.left - r.left)
+      const pad = parseFloat(getComputedStyle(strip).scrollPaddingLeft) || 0
+      if (f.left < r.left - 1 || f.right > r.right + 1) scrollStrip(strip, strip.scrollLeft + f.left - r.left - pad)
     }
     const f = frame.getBoundingClientRect()
     if (f.top < 0 || f.bottom > window.innerHeight) {
