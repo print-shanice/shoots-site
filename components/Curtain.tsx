@@ -158,7 +158,7 @@ export default function Curtain() {
 
   return (
     <div className={`curtain${soft ? ' soft' : ''}${on ? '' : ' leaving'}`} aria-hidden="true">
-      <img src="/loading.webp" width={107} height={100} alt="" suppressHydrationWarning />
+      <img src="/loading.webp" width={482} height={450} alt="" suppressHydrationWarning />
     </div>
   )
 }
