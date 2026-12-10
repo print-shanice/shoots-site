@@ -51,12 +51,12 @@ export async function recordTransitions(page: Page) {
   })
 }
 
-/** Waits for the recorded view transitions to finish and returns them. */
-export async function transitions(page: Page) {
-  await page.waitForFunction(() => {
+/** Waits for the recorded view transitions (at least `min`) to finish and returns them. */
+export async function transitions(page: Page, min = 1) {
+  await page.waitForFunction((n) => {
     const v = (window as Recording).__vt
-    return !!v?.length && v.every((r) => r.done)
-  })
+    return !!v && v.length >= n && v.every((r) => r.done)
+  }, min)
   return page.evaluate(() => (window as Recording).__vt!.splice(0))
 }
 

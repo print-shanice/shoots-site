@@ -50,7 +50,7 @@ export default function PhotoView(p: Props) {
     let from: string | null = null
     try { from = sessionStorage.getItem(FROM) } catch {}
     if (from === p.back && window.history.length > 1) glide('back', () => router.back(), p.photo.vt)
-    else router.push(p.back, { scroll: false, transitionTypes: ['back'] })
+    else router.push(p.back, { scroll: false, transitionTypes: ['back', 'photo'] })
   }
 
   // ←/→ navigate, Esc goes back; owner: h hide/show, c set cover, p edit place
@@ -103,7 +103,7 @@ export default function PhotoView(p: Props) {
     <div className="viewer">
       <PageMark />
       <nav className="topnav" aria-label="photo">
-        <Link href={p.back} scroll={false} transitionTypes={['back']} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goBack() }}>← {p.backLabel}</Link>
+        <Link href={p.back} scroll={false} transitionTypes={['back', 'photo']} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goBack() }}>← {p.backLabel}</Link>
         <span className="topnav-end">
           {note.text && <span className="note" key={note.n} role="status">{note.text}</span>}
           {p.editable && hidden && <span className="tag-inline">hidden</span>}
@@ -125,7 +125,7 @@ export default function PhotoView(p: Props) {
           else go(p.prev, 'prev')
         }}
       >
-        <ViewTransition name={p.photo.vt} share="morph" default="none">
+        <ViewTransition name={p.photo.vt} share={{ photo: 'morph', default: 'none' }} default="none">
           <div className="hero" style={{ ['--ar' as string]: p.photo.width / p.photo.height }}>
             {/* low-res copy shows immediately; full-res fades in over it */}
             <img className="under" src={p.under} alt="" aria-hidden="true" draggable={false} suppressHydrationWarning />

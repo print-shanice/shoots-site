@@ -4,14 +4,15 @@ import { ViewTransition } from 'react'
 import type { PhotoProps } from '@/lib/access'
 
 /** Photo with a loader background. The fade-in is driven by the inline script in app/layout.tsx;
- *  the ViewTransition morphs it between pages. */
+ *  the ViewTransition morphs it into and out of the photo page. Only for `photo` navigations: between
+ *  the front page and a trip every photo would pair up and fly. */
 export default function Frame({
   p, sizes, eager = false, priority = false, className = '', style,
 }: {
   p: PhotoProps; sizes: string; eager?: boolean; priority?: boolean; className?: string; style?: React.CSSProperties
 }) {
   return (
-    <ViewTransition name={p.vt} share="morph" default="none">
+    <ViewTransition name={p.vt} share={{ photo: 'morph', default: 'none' }} default="none">
       <span className={`frame ${className}`} style={style} data-vt={p.vt}>
         <img
           src={p.src}

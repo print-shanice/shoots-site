@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { SHARE_TOKEN, expectPhotosLoaded, open, recordTransitions, settled, transitions } from './helpers'
+import { SHARE_TOKEN, expectPhotosLoaded, open, ready, recordTransitions, settled, transitions } from './helpers'
 
 const chapters = (page: import('@playwright/test').Page) => page.locator('section.chapter').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))
 
@@ -109,6 +109,20 @@ test('opening a photo glides it out of the strip', async ({ page }) => {
   }
 })
 
+test('see trip and back to shoots fade, without flying the photos', async ({ page }) => {
+  await open(page, '/')
+  await recordTransitions(page)
+  await page.getByRole('region', { name: 'alps 2026' }).getByRole('link', { name: 'see trip' }).click()
+  await expect(page).toHaveURL('/trip/alps-2026')
+  await ready(page)
+  await page.getByRole('link', { name: '← shoots' }).click()
+  await expect(page).toHaveURL('/')
+  await ready(page)
+  for (const vt of await transitions(page, 0)) {
+    expect(vt.anims.filter((a) => a.pseudo?.startsWith('::view-transition-group(p-'))).toEqual([])
+  }
+})
+
 test('arrows pressed during a slide are not lost', async ({ page }) => {
   await open(page, '/trip/alps-2026/a02')
   await settled(page)
@@ -134,6 +148,12 @@ test('going back glides the photo into its place in the strip', async ({ page })
   const strip = page.getByRole('region', { name: 'lisbon 2025' }).locator('[data-strip]')
   const link = page.getByRole('link', { name: 'lisbon 2025, photo 4 of 6' })
   await link.scrollIntoViewIfNeeded()
+  // let scroll-snap settle
+  await strip.evaluate((s) => new Promise<void>((done) => {
+    let last = -1
+    const check = () => (s.scrollLeft === last ? done() : ((last = s.scrollLeft), setTimeout(check, 150)))
+    check()
+  }))
   const left = await strip.evaluate((s) => s.scrollLeft)
   expect(left).toBeGreaterThan(0)
   await link.click()
