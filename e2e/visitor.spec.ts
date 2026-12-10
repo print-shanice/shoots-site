@@ -84,7 +84,7 @@ test('previous and next slide whole photos across', async ({ page }) => {
     const [vt] = await transitions(page)
     await expect(page).toHaveURL(url)
     for (const pseudo of ['::view-transition-old(glide-out)', '::view-transition-new(glide-in)']) {
-      expect(vt.anims.find((a) => a.pseudo === pseudo), pseudo).toMatchObject({ duration: 720, props: ['translate'] })
+      expect(vt.anims.find((a) => a.pseudo === pseudo), pseudo).toMatchObject({ duration: 400, props: ['translate'] })
     }
     // the number in "3 of 7" rolls
     for (const pseudo of ['::view-transition-old(count-out)', '::view-transition-new(count-in)']) {

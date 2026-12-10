@@ -13,6 +13,7 @@
   --pad: clamp(20px, 3.4vw, 52px);
   --ease: cubic-bezier(.2, .7, .2, 1);
   --glide: cubic-bezier(.76, 0, .24, 1);
+  --slide: cubic-bezier(.25, .8, .25, 1); /* prev/next: moves at once, settles gently */
   /* Home page: --strip-h is derived from the viewport height so the masthead and two full trips
      always fit; --above and --chrome are the non-photo heights. */
   --mast-size: clamp(52px, min(6.4vw, 10vh), 96px);
@@ -255,7 +256,7 @@ html:active-view-transition-type(photo) .viewer :is(.topnav, .viewer-foot) { ani
 @keyframes vt-slide { from { translate: var(--from, 0); } to { translate: var(--to, 0); } }
 /* prev/next (components/glide.ts): both photos stay opaque and move together, the old one fully off
    screen, the new one in from just past the edge (50vw + half its own width) */
-::view-transition-old(glide-out), ::view-transition-new(glide-in) { animation: .72s var(--glide) both vt-slide; }
+::view-transition-old(glide-out), ::view-transition-new(glide-in) { animation: .4s var(--slide) both vt-slide; }
 html[data-glide="next"]::view-transition-old(glide-out) { --to: calc(-50vw - 50%); }
 html[data-glide="next"]::view-transition-new(glide-in) { --from: calc(50vw + 50%); }
 html[data-glide="prev"]::view-transition-old(glide-out) { --to: calc(50vw + 50%); }
@@ -263,8 +264,8 @@ html[data-glide="prev"]::view-transition-new(glide-in) { --from: calc(-50vw - 50
 /* the number in "3 of 12" rolls up on next, down on prev */
 .count-n { display: inline-block; }
 html[data-glide="prev"] { --roll: 10px; }
-::view-transition-old(count-out) { animation: .52s var(--glide) .12s both roll-out; }
-::view-transition-new(count-in) { animation: .52s var(--glide) .12s both roll-in; }
+::view-transition-old(count-out) { animation: .28s var(--slide) .04s both roll-out; }
+::view-transition-new(count-in) { animation: .28s var(--slide) .04s both roll-in; }
 @keyframes roll-out { to { translate: 0 var(--roll, -10px); opacity: 0; } }
 @keyframes roll-in { from { translate: 0 calc(var(--roll, -10px) * -1); opacity: 0; } }
 /* back: the photo shrinks into its frame while the page fades in around it */
