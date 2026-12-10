@@ -1,7 +1,7 @@
 // npm run sync [-- "europe 2026"] [-- --dry]
 // Uploads each trip's top-level JPEGs to Supabase: WebP at 640/1280/2048/3000 px, a 1200 px JPEG
-// preview and a 3000 px JPEG download, metadata stripped. Already uploaded photos are skipped, local
-// settings are copied on a trip's first upload, and nothing is deleted.
+// preview and a 3000 px JPEG download, metadata stripped. Already uploaded photos are skipped unless the
+// file changed, local settings are copied on a trip's first upload, and nothing is deleted.
 import { promises as fs } from 'fs'
 import path from 'path'
 import sharp from 'sharp'
@@ -110,14 +110,20 @@ for (const d of dirs) {
       places: ls?.places ?? '', visibility: ls?.visibility === 'public' ? 'public' : 'private', downloads: ls?.downloads ?? false,
     }))
   }
-  const have = new Set((await must(sb.from('photos').select('id').eq('trip', slug))).map((r) => r.id))
+  const have = new Map((await must(sb.from('photos').select('id, version').eq('trip', slug))).map((r) => [r.id, r.version]))
   const rank = new Map((ls?.order ?? []).map((id, i) => [id, i]))
   let next = have.size
-  const todo = ids.filter((p) => !have.has(p.id)).sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9))
+  for (const p of ids) {
+    const st = await fs.stat(path.join(ROOT, d.name, p.file))
+    p.version = (Math.round(st.mtimeMs) ^ st.size).toString(36).replace('-', 'n')
+  }
+  // new photos, then ones whose file changed since they were uploaded
+  const todo = ids
+    .filter((p) => have.get(p.id) !== p.version)
+    .sort((a, b) => have.has(a.id) - have.has(b.id) || (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9))
   for (const p of todo) {
     const file = path.join(ROOT, d.name, p.file)
-    const st = await fs.stat(file)
-    const version = (Math.round(st.mtimeMs) ^ st.size).toString(36).replace('-', 'n')
+    const { version } = p
     const info = await probe(file)
     const sizes = await renderAll(file)
     for (const [size, data] of Object.entries(sizes)) {
@@ -126,11 +132,16 @@ for (const d of dirs) {
         contentType: VARIANTS[size].type === 'webp' ? 'image/webp' : 'image/jpeg', upsert: true, cacheControl: '31536000',
       }))
     }
-    const lp = ls?.photos?.[p.id]
-    await must(sb.from('photos').insert({
-      trip: slug, id: p.id, width: info.width, height: info.height, version, blur: info.blur,
-      place: lp?.place ?? '', hidden: !!lp?.hidden, position: rank.has(p.id) ? rank.get(p.id) : 10000 + next++,
-    }))
+    if (have.has(p.id)) {
+      // replaced file: new images, same place, visibility and position
+      await must(sb.from('photos').update({ width: info.width, height: info.height, version, blur: info.blur }).eq('trip', slug).eq('id', p.id))
+    } else {
+      const lp = ls?.photos?.[p.id]
+      await must(sb.from('photos').insert({
+        trip: slug, id: p.id, width: info.width, height: info.height, version, blur: info.blur,
+        place: lp?.place ?? '', hidden: !!lp?.hidden, position: rank.has(p.id) ? rank.get(p.id) : 10000 + next++,
+      }))
+    }
     uploaded++
     process.stdout.write(`\r${d.name}: ${todo.indexOf(p) + 1} of ${todo.length} uploaded`)
   }
@@ -145,4 +156,4 @@ for (const d of dirs) {
     }
   }
 }
-console.log(dry ? 'dry run, nothing uploaded' : `done, ${uploaded} new photos`)
+console.log(dry ? 'dry run, nothing uploaded' : `done, ${uploaded} new or changed photos`)
