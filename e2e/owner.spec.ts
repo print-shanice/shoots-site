@@ -157,7 +157,7 @@ test('an ended link stops working until it gets 7 more days', async ({ page, bro
   }
 })
 
-test('make, name, readdress and delete a link', async ({ page, context, request }) => {
+test('make, name, unlock, new password and delete a link', async ({ page, context, browser }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await open(page, '/trip/alps-2026')
   await page.getByRole('button', { name: '+ new link' }).click()
@@ -171,28 +171,43 @@ test('make, name, readdress and delete a link', async ({ page, context, request 
   await tile(page, 7).locator('.tile-btn').click()
   await expect(lens(page, 'mum')).toHaveText(/mum\s*1/)
 
-  const copied = async () => {
-    await page.getByRole('button', { name: 'copy link' }).click()
-    await expect(page.getByRole('button', { name: 'copied' })).toBeVisible()
-    return new URL(await page.evaluate(() => navigator.clipboard.readText())).pathname
+  const more = page.locator('.link-more')
+  const copied = async (what: 'link' | 'password') => {
+    await (what === 'link' ? page : more).getByRole('button', { name: `copy ${what}` }).click()
+    await expect((what === 'link' ? page : more).getByRole('button', { name: 'copied' })).toBeVisible()
+    return page.evaluate(() => navigator.clipboard.readText())
   }
-  const first = await copied()
-  expect(first).toMatch(/^\/t\/[\w-]{12}$/)
-  // without the password, no photos
-  expect(await visitorStatus(request, `/media/alps-2026/a08/640?k=${first.slice(3)}`)).toBe(404)
+  const token = new URL(await copied('link')).pathname.slice(3)
+  expect(token).toMatch(/^[\w-]{12}$/)
+  const first = await copied('password')
+  expect(first).toMatch(/^[a-z]+-[a-z]+-[a-z]+-\d\d$/)
+  await expect(more.getByText(first)).toBeVisible()
+  await expect(more.getByText(/^ends \d+ \w+$/)).toBeVisible()
 
-  await page.getByRole('button', { name: 'change address' }).click()
-  await page.getByRole('button', { name: 'old address stops working. confirm' }).click()
-  await expect.poll(() => visitorStatus(request, first)).toBe(404)
-  const second = await copied()
+  // a8 is hidden from everyone but in this link
+  const a08 = `/media/alps-2026/a08/640?k=${token}`
+  const friend = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  const status = async (p: string) => (await friend.request.get(p)).status()
+  expect(await status(a08)).toBe(404)
+  await unlock(await friend.newPage(), token, first)
+  expect(await status(a08)).toBe(200)
+
+  await page.getByRole('button', { name: 'new password' }).click()
+  await page.getByRole('button', { name: 'old password stops working. confirm' }).click()
+  await expect(more.getByText(first)).toHaveCount(0)
+  await expect.poll(() => status(a08)).toBe(404)
+  const second = await copied('password')
   expect(second).not.toBe(first)
-  expect(await visitorStatus(request, second)).toBe(200)
+  await unlock(await friend.newPage(), token, second)
+  expect(await status(a08)).toBe(200)
 
   await page.getByRole('button', { name: 'delete link' }).click()
   await page.getByRole('button', { name: 'link stops working. confirm' }).click()
   await expect(lens(page, 'mum')).toHaveCount(0)
   await expect(lens(page, 'me')).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(() => visitorStatus(request, second)).toBe(404)
+  await expect.poll(() => status(a08)).toBe(404)
+  expect(await status(`/t/${token}`)).toBe(404)
+  await friend.close()
 })
 
 test('photo shortcuts take a photo off the public trip and make a cover', async ({ page, request }) => {

@@ -6,7 +6,7 @@ import { endSession, isOwner, noteFailure, passwordMatches, signInAllowed, start
 import { linkFor } from '@/lib/access'
 import { store } from '@/lib/store'
 import type { Visibility } from '@/lib/types'
-import { safeEqual } from '@/lib/util'
+import { newPassword, safeEqual } from '@/lib/util'
 import { extendedEnd } from '@/lib/ends'
 
 async function mustOwn() {
@@ -132,9 +132,10 @@ export async function setLinkPhotos(slug: string, id: string, ids: string[], inc
   refresh()
 }
 
-export async function newLinkAddress(slug: string, id: string) {
+/** Everyone who entered the old password is asked for the new one. */
+export async function newLinkPassword(slug: string, id: string) {
   await mustOwn()
-  await store.updateLink(slug, id, { newToken: true })
+  await store.updateLink(slug, id, { password: newPassword() })
   refresh()
 }
 

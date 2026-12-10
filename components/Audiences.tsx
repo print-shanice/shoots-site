@@ -3,7 +3,7 @@
 import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
 import Rows, { type RowsMode } from './Rows'
 import {
-  createLink, deleteLink, extendLink, newLinkAddress, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos, setVisibility,
+  createLink, deleteLink, extendLink, newLinkPassword, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos, setVisibility,
 } from '@/app/actions'
 import { extendedEnd, linkEnded } from '@/lib/ends'
 import type { PhotoProps } from '@/lib/access'
@@ -61,8 +61,8 @@ export default function Audiences({
   const [mode, setMode] = useState<Mode>('pick')
   const [swapped, setSwapped] = useState(false)
   const [sheet, setSheet] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const [confirm, setConfirm] = useState<'address' | 'delete' | null>(null)
+  const [copied, setCopied] = useState<'link' | 'password' | null>(null)
+  const [confirm, setConfirm] = useState<'password' | 'delete' | null>(null)
   const [focusName, setFocusName] = useState(false)
   const anchor = useRef<number | null>(null)
   const inlineName = useRef<HTMLInputElement>(null)
@@ -157,11 +157,11 @@ export default function Audiences({
       if (window.matchMedia('(max-width: 700px)').matches) setSheet(true)
     })
   })
-  const changeAddress = () => {
-    if (confirm !== 'address') return setConfirm('address')
+  const changePassword = () => {
+    if (confirm !== 'password') return setConfirm('password')
     setConfirm(null)
     const id = current
-    startTransition(() => newLinkAddress(slug, id))
+    startTransition(() => newLinkPassword(slug, id))
   }
   const remove = () => {
     if (confirm !== 'delete') return setConfirm('delete')
@@ -175,12 +175,13 @@ export default function Audiences({
     const id = current
     act({ kind: 'expires', id, expires: extendedEnd(link!.expires) }, () => extendLink(slug, id))
   }
-  const copy = async () => {
+  const copy = async (what: 'link' | 'password') => {
     const path = link ? `/t/${link.token}` : `/trip/${slug}`
-    await navigator.clipboard.writeText(window.location.origin + path)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
+    await navigator.clipboard.writeText(what === 'password' ? link!.password : window.location.origin + path)
+    setCopied(what)
+    setTimeout(() => setCopied(null), 1800)
   }
+
 
   const shown = useMemo(() => (current === ME || mode === 'pick' ? photos : photos.filter((p) => chosen.has(p.id))), [photos, current, mode, chosen])
   const rowsMode: RowsMode = current === ME ? 'me' : mode === 'pick' ? 'pick' : 'view'
@@ -192,8 +193,14 @@ export default function Audiences({
   const seg = (on: boolean, onClick: () => void, children: React.ReactNode) => (
     <button type="button" className="seg" aria-pressed={on} onClick={onClick}>{children}</button>
   )
-  const copyBtn = copyable && <button type="button" className="fill-btn" onClick={copy}>{copied ? 'copied' : 'copy link'}</button>
-  const addressBtn = <button type="button" className="text-btn" onClick={changeAddress}>{confirm === 'address' ? 'old address stops working. confirm' : 'change address'}</button>
+  const copyBtn = copyable && <button type="button" className="fill-btn" onClick={() => copy('link')}>{copied === 'link' ? 'copied' : 'copy link'}</button>
+  const passwordBtn = <button type="button" className="text-btn" onClick={changePassword}>{confirm === 'password' ? 'old password stops working. confirm' : 'new password'}</button>
+  const password = link && !ended && (
+    <>
+      <span><span className="grey label">password</span><span className="password">{link.password}</span></span>
+      <button type="button" className="text-btn" onClick={() => copy('password')}>{copied === 'password' ? 'copied' : 'copy password'}</button>
+    </>
+  )
   const deleteBtn = <button type="button" className="text-btn" onClick={remove}>{confirm === 'delete' ? 'link stops working. confirm' : 'delete link'}</button>
   const ends = link && (
     <>
@@ -241,7 +248,7 @@ export default function Audiences({
                   <label className="check">
                     <input type="checkbox" checked={dl} onChange={(e) => setDl(e.target.checked)} /> allow downloads
                   </label>
-                  {!everyone && addressBtn}
+                  {!everyone && passwordBtn}
                   {!everyone && deleteBtn}
                   {copyBtn}
                 </div>
@@ -249,7 +256,12 @@ export default function Audiences({
             )}
           </div>
         </div>
-        {link && <div className="link-more"><span className="pair">{ends}</span></div>}
+        {link && (
+          <div className="link-more">
+            {password && <span className="pair">{password}</span>}
+            <span className="pair">{ends}</span>
+          </div>
+        )}
       </header>
       <div key={`${current}:${mode}`} className={swapped ? 'view-swap' : undefined}>
         <Rows slug={slug} photos={shown} mode={rowsMode} chosen={chosen} onPick={pick} reveal={!swapped} />
@@ -276,8 +288,9 @@ export default function Audiences({
               <>
                 <label className="sheet-label" htmlFor="link-name">link name</label>
                 <NameInput ref={sheetName} id="link-name" className="sheet-name" value={link!.name} onSave={rename} />
+                {password && <div className="line split">{password}</div>}
                 <div className="line split">{ends}</div>
-                <div className="line">{addressBtn}</div>
+                <div className="line">{passwordBtn}</div>
                 <div className="line">{deleteBtn}</div>
               </>
             )}

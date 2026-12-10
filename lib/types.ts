@@ -42,7 +42,6 @@ export interface TripPatch {
 export interface LinkPatch {
   name?: string
   downloads?: boolean
-  newToken?: boolean
   password?: string
   expires?: string
 }

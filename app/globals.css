@@ -166,6 +166,7 @@ html.curtained { overflow: hidden; }
 .audience .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
 .link-more { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 40px; margin-top: -6px; }
 .link-more .pair { display: inline-flex; align-items: center; gap: 0 24px; }
+.link-more .label { margin-right: 8px; }
 .name-input { font: inherit; text-transform: inherit; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 4px 0; width: 150px; background: none; transition: border-color .2s ease; }
 .name-input:focus { outline: none; border-bottom-color: var(--petrol); }
 .empty { padding: 24px 0; }
@@ -322,6 +323,8 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
   .sheet-name:focus { outline: none; border-bottom-color: var(--petrol); }
   .sheet .line { border-bottom: 1px solid var(--line); }
   .sheet .line.split { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; }
+  .sheet .label { display: block; font-size: 13px; }
+  .sheet .password { font-size: 17px; }
   .sheet .foot { display: flex; justify-content: flex-end; margin-top: 14px; }
   .contact h1 { white-space: normal; font-size: clamp(64px, 19vw, 96px); }
   .contact-list a, .contact-row { grid-template-columns: 1fr auto; gap: 4px 12px; }

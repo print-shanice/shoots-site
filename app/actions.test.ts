@@ -63,7 +63,7 @@ describe('owner check', () => {
     ['renameLink', () => actions.renameLink('alps-2026', 'l1', 'mum')],
     ['setLinkDownloads', () => actions.setLinkDownloads('alps-2026', 'l1', true)],
     ['setLinkPhotos', () => actions.setLinkPhotos('alps-2026', 'l1', ['a'], true)],
-    ['newLinkAddress', () => actions.newLinkAddress('alps-2026', 'l1')],
+    ['newLinkPassword', () => actions.newLinkPassword('alps-2026', 'l1')],
     ['extendLink', () => actions.extendLink('alps-2026', 'l1')],
     ['deleteLink', () => actions.deleteLink('alps-2026', 'l1')],
     ['setDownloads', () => actions.setDownloads('alps-2026', true)],
@@ -175,9 +175,9 @@ describe('share links', () => {
     expect(store.updateLink).toHaveBeenCalledTimes(1)
   })
 
-  it('changes the address and deletes', async () => {
-    await actions.newLinkAddress('alps-2026', 'l1')
-    expect(store.updateLink).toHaveBeenCalledWith('alps-2026', 'l1', { newToken: true })
+  it('makes a new password and deletes', async () => {
+    await actions.newLinkPassword('alps-2026', 'l1')
+    expect(store.updateLink).toHaveBeenCalledWith('alps-2026', 'l1', { password: expect.stringMatching(/^[a-z]+-[a-z]+-[a-z]+-\d\d$/) })
     await actions.deleteLink('alps-2026', 'l1')
     expect(store.deleteLink).toHaveBeenCalledWith('alps-2026', 'l1')
   })

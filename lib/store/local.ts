@@ -231,7 +231,6 @@ export const localStore: Store = {
       if (!l) return
       if (patch.name !== undefined) l.name = patch.name.trim()
       if (patch.downloads !== undefined) l.downloads = patch.downloads
-      if (patch.newToken) l.token = newToken()
       if (patch.password) l.password = patch.password
       if (patch.expires) l.expires = patch.expires
     })

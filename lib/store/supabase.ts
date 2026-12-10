@@ -120,7 +120,6 @@ export const supabaseStore: Store = {
     const row: Partial<LinkRow> = {}
     if (patch.name !== undefined) row.name = patch.name.trim()
     if (patch.downloads !== undefined) row.downloads = patch.downloads
-    if (patch.newToken) row.token = newToken()
     if (patch.password) row.password = patch.password
     if (patch.expires) row.expires_at = patch.expires
     if (Object.keys(row).length) await check(sb().from('links').update(row).eq('trip', slug).eq('id', id))

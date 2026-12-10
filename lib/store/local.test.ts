@@ -168,16 +168,14 @@ describe('share links', () => {
     expect((await localStore.getTrip('alps-2026'))!.links[0].photos).toEqual(['img10'])
   })
 
-  it('renames, sets downloads, changes the address and deletes', async () => {
+  it('renames, sets downloads and deletes', async () => {
     const l = (await localStore.createLink('alps-2026', 'x'))!
-    await localStore.updateLink('alps-2026', l.id, { name: '  mum ', downloads: true, newToken: true })
+    await localStore.updateLink('alps-2026', l.id, { name: '  mum ', downloads: true })
     const after = (await localStore.getTrip('alps-2026'))!.links[0]
-    expect(after).toMatchObject({ id: l.id, name: 'mum', downloads: true })
-    expect(after.token).not.toBe(l.token)
-    expect(await localStore.getTripByToken(l.token)).toBeNull()
+    expect(after).toMatchObject({ id: l.id, token: l.token, name: 'mum', downloads: true })
     await localStore.deleteLink('alps-2026', l.id)
     expect((await localStore.getTrip('alps-2026'))!.links).toEqual([])
-    expect(await localStore.getTripByToken(after.token)).toBeNull()
+    expect(await localStore.getTripByToken(l.token)).toBeNull()
   })
 
   it('sets a new password and end', async () => {
