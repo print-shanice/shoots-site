@@ -61,6 +61,14 @@ test('share link shows that trip alone, with the photos picked for it', async ({
   await expect(page.getByRole('heading', { name: 'nothing here' })).toBeVisible()
 })
 
+test('the shoots heading on a share link leads to the front page', async ({ page }) => {
+  await open(page, `/t/${SHARE_TOKEN}`)
+  await page.getByRole('link', { name: 'shoots', exact: true }).click()
+  await expect(page).toHaveURL('/')
+  await ready(page)
+  expect(await chapters(page)).toEqual(['alps 2026', 'lisbon 2025'])
+})
+
 test('photo page steps through a trip with the keyboard', async ({ page }) => {
   await open(page, '/trip/alps-2026')
   await page.locator('.rows .tile a').first().click()

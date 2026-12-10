@@ -64,6 +64,7 @@ h1, h2, p, figure { margin: 0; font-weight: 400; }
 .topnav { display: flex; justify-content: space-between; align-items: center; min-height: 28px; gap: 24px; }
 .topnav-end { display: flex; gap: 28px; align-items: center; }
 .wordmark { font-size: 24px; line-height: 1; }
+.topnav a.wordmark, .topnav a.wordmark:hover { color: var(--ink); text-decoration-color: transparent; }
 
 /* photo frame: loader background until the image loads, then the image fades in */
 .frame { display: block; position: relative; overflow: hidden; background: #f7f6f8 url(/loading.webp) center / auto min(44px, 40%) no-repeat; }

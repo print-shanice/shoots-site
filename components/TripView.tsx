@@ -28,7 +28,7 @@ export default function TripView({ trip, owner: signedIn, token }: { trip: Trip;
     <div className="page">
       <PageMark />
       <nav className="topnav" aria-label="site">
-        {token ? <span className="wordmark">shoots</span> : <Link href="/" prefetch transitionTypes={['back']}>← shoots</Link>}
+        {token ? <Link href="/" prefetch className="wordmark">shoots</Link> : <Link href="/" prefetch transitionTypes={['back']}>← shoots</Link>}
         <span className="topnav-end">
           {files.length > 0 && <DownloadAll files={files} name={trip.slug} />}
           {!token && <Link href="/contact" prefetch>contact</Link>}
