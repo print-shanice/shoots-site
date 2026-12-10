@@ -25,7 +25,8 @@ export default function PhotoPage({ trip, id, owner: signedIn, shared, fromHome 
       backLabel={q ? 'shoots' : trip.name}
       prev={step(prev)}
       next={step(next)}
-      count={`${i + 1} of ${photos.length}`}
+      position={i + 1}
+      total={photos.length}
       place={p.place}
       editable={owner}
       download={trip.downloads ? downloadHref(trip, p, shared) : null}

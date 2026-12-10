@@ -39,8 +39,9 @@ function canGlide() {
 }
 
 const hero = () => document.querySelector('.viewer .hero')
+const count = () => document.querySelector('.viewer .count-n')
 
-/** Navigates with `go`, sliding the current photo out and the next one in. */
+/** Navigates with `go`, sliding the current photo out and the next one in; the count rolls. */
 export function glide(kind: Glide, go: () => void) {
   if (busy) {
     queued = kind
@@ -50,6 +51,7 @@ export function glide(kind: Glide, go: () => void) {
   const root = document.documentElement
   const old = hero()
   name(old, 'glide-out')
+  name(count(), 'count-out')
   root.dataset.glide = kind
   busy = true
 
@@ -60,6 +62,7 @@ export function glide(kind: Glide, go: () => void) {
     const next = hero()
     if (!next || next === old) return
     name(next, 'glide-in')
+    name(count(), 'count-in')
     await within(decoded(next.querySelector<HTMLImageElement>('img.hi')), IMAGE_WAIT)
   })
 

@@ -256,6 +256,13 @@ html[data-glide="next"]::view-transition-old(glide-out) { --to: calc(-50vw - 50%
 html[data-glide="next"]::view-transition-new(glide-in) { --from: calc(50vw + 50%); }
 html[data-glide="prev"]::view-transition-old(glide-out) { --to: calc(50vw + 50%); }
 html[data-glide="prev"]::view-transition-new(glide-in) { --from: calc(-50vw - 50%); }
+/* the number in "3 of 12" rolls up on next, down on prev */
+.count-n { display: inline-block; }
+html[data-glide="prev"] { --roll: 10px; }
+::view-transition-old(count-out) { animation: .52s var(--glide) .12s both roll-out; }
+::view-transition-new(count-in) { animation: .52s var(--glide) .12s both roll-in; }
+@keyframes roll-out { to { translate: 0 var(--roll, -10px); opacity: 0; } }
+@keyframes roll-in { from { translate: 0 calc(var(--roll, -10px) * -1); opacity: 0; } }
 
 @media (max-width: 700px) {
   .select-bar { gap: 16px; padding: 0 14px; bottom: 16px; }

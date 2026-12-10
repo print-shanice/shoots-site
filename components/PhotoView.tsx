@@ -12,7 +12,7 @@ import type { PhotoProps } from '@/lib/access'
 interface Props {
   slug: string; photo: PhotoProps; under: string; alt: string
   back: string; backLabel: string; prev: PhotoProps | null; next: PhotoProps | null
-  count: string; place: string; editable: boolean; download: string | null
+  position: number; total: number; place: string; editable: boolean; download: string | null
 }
 
 const SIZES = '(max-width: 700px) 100vw, 92vw'
@@ -107,7 +107,7 @@ export default function PhotoView(p: Props) {
           {note.text && <span className="note" key={note.n} role="status">{note.text}</span>}
           {p.editable && hidden && <span className="tag-inline">hidden</span>}
           {p.download && <a href={p.download} download>download</a>}
-          <span className="grey">{p.count}</span>
+          <span className="grey"><span className="count-n">{p.position}</span> of {p.total}</span>
         </span>
       </nav>
       <div
