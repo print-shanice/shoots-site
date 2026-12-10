@@ -296,6 +296,8 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
     --chapter-top: 12px;
     --above: calc(16px + var(--mast-size) * .86 + 11px);
     --chrome: calc(var(--chapter-top) + var(--title-size) * .95 + var(--chapter-extra) + 10px + 16px + 4px);
+    /* also capped by the width, so a 3:2 photo leaves the next one peeking (tall screens: home-screen app) */
+    --strip-h: clamp(150px, min(calc((100svh - var(--above) - 16px) / 2 - var(--chrome)), calc((100vw - var(--pad)) * .58)), 320px);
   }
   .page { padding-top: 16px; }
   .chapter { gap: 10px; padding-bottom: 4px; }

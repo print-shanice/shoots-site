@@ -49,3 +49,15 @@ test('front page photos are large on a phone and two trips still fit', async ({ 
   const bottom = await page.locator('section.chapter').nth(1).evaluate((el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight)
   expect(bottom).toBeLessThanOrEqual(708)
 })
+
+test('a landscape photo never runs off a tall phone screen', async ({ page }) => {
+  // home-screen app: no browser toolbars, so the page is taller
+  await page.setViewportSize({ width: 402, height: 820 })
+  await open(page, '/')
+  const s = await page.locator('[data-strip]').first().evaluate((el) => {
+    const a = el.querySelector(':scope > a')!.getBoundingClientRect()
+    return { right: a.right, room: document.documentElement.clientWidth, h: a.height, w: a.width }
+  })
+  expect(s.w / s.h).toBeCloseTo(1.5, 1)
+  expect(s.right).toBeLessThan(s.room - 24)
+})
