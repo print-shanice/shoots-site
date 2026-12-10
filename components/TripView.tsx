@@ -4,6 +4,7 @@ import Audiences from './Audiences'
 import { PageMark } from './Curtain'
 import DownloadAll from './DownloadAll'
 import PlacesInput from './PlacesInput'
+import TripName from './TripName'
 import Play from './Slideshow'
 import { canDownload, downloadHref, photoProps, shownPhotos, tripBase } from '@/lib/access'
 import type { Trip } from '@/lib/types'
@@ -22,7 +23,7 @@ export default function TripView({ trip, owner: signedIn, token }: { trip: Trip;
   const title = (
     <div className="trip-title">
       <div className="trip-name">
-        <h1>{trip.name}</h1>
+        {owner ? <TripName slug={trip.slug} name={trip.name} /> : <h1>{trip.name}</h1>}
         <Play name={trip.name} photos={props} />
       </div>
       {owner ? <PlacesInput slug={trip.slug} places={trip.places} /> : trip.places && <p className="grey">{trip.places}</p>}

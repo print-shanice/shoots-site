@@ -1,0 +1,48 @@
+'use client'
+
+import { useEffect, useRef, useState, useTransition } from 'react'
+import { renameTrip } from '@/app/actions'
+
+const clean = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 80)
+const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** Editable trip name. React renders the first name once; later names are set through the ref so
+ *  React never reconciles what was typed. */
+export default function TripName({ slug, name }: { slug: string; name: string }) {
+  const ref = useRef<HTMLHeadingElement>(null)
+  const [first] = useState(name)
+  const [, start] = useTransition()
+
+  useEffect(() => {
+    const el = ref.current
+    if (el && document.activeElement !== el) el.textContent = name
+  }, [name])
+
+  const save = () => {
+    const el = ref.current!
+    const text = clean(el.textContent ?? '')
+    el.textContent = text || name
+    if (text && text !== name) start(() => renameTrip(slug, text))
+  }
+
+  return (
+    <h1
+      ref={ref}
+      contentEditable="plaintext-only"
+      dangerouslySetInnerHTML={{ __html: escape(first) }}
+      role="textbox"
+      aria-label="trip name"
+      spellCheck={false}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          e.currentTarget.blur()
+        } else if (e.key === 'Escape') {
+          e.currentTarget.textContent = name
+          e.currentTarget.blur()
+        }
+      }}
+    />
+  )
+}
