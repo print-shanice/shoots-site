@@ -243,11 +243,15 @@ html.leaving .page .frame img { transition-property: transform; }
 /* view transitions: short root crossfade; photos morph between pages */
 ::view-transition { pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .24s; }
-::view-transition-group(.morph) { animation-duration: .5s; animation-timing-function: var(--ease); }
+::view-transition-group(.morph) { animation-duration: .75s; animation-timing-function: var(--glide); }
 ::view-transition-image-pair(.morph) { animation-name: soften; }
 @keyframes soften { 35% { filter: blur(2px); } }
 @keyframes vt-out { to { opacity: 0; } }
 @keyframes vt-in { from { opacity: 0; } }
+/* opening a photo: the page leaves quickly and the photo page's text arrives as the photo lands. The
+   new page is live, not a snapshot, so its text is animated directly; it must end within the .75s morph */
+html:active-view-transition-type(photo)::view-transition-old(root) { animation: .38s ease-out both vt-out; }
+html:active-view-transition-type(photo) .viewer :is(.topnav, .viewer-foot) { animation: .3s ease .4s both vt-in; }
 @keyframes vt-slide { from { translate: var(--from, 0); } to { translate: var(--to, 0); } }
 /* prev/next (components/glide.ts): both photos stay opaque and move together, the old one fully off
    screen, the new one in from just past the edge (50vw + half its own width) */

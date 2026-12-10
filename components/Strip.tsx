@@ -149,7 +149,7 @@ export default function Strip({ photos, name, first, id }: { photos: PhotoProps[
               href={p.href}
               prefetch={false}
               draggable={false}
-              transitionTypes={['open']}
+              transitionTypes={['open', 'photo']}
               aria-label={`${name}, photo ${i + 1} of ${photos.length}`}
               style={{ ['--i' as string]: Math.min(i, 8) }}
               onPointerEnter={() => prefetch(p.href)}

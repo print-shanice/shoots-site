@@ -95,6 +95,20 @@ test('previous and next slide whole photos across', async ({ page }) => {
   await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0)
 })
 
+test('opening a photo glides it out of the strip', async ({ page }) => {
+  await open(page, '/')
+  await recordTransitions(page)
+  await page.getByRole('link', { name: 'lisbon 2025, photo 1 of 6' }).click()
+  const [vt] = await transitions(page)
+  await expect(page).toHaveURL('/trip/lisbon-2025/l01?from=home')
+  expect(vt.anims.find((a) => a.pseudo === '::view-transition-group(p-lisbon-2025-l01)')).toMatchObject({ duration: 750 })
+  expect(vt.anims.find((a) => a.pseudo === '::view-transition-old(root)')).toMatchObject({ duration: 380 })
+  // the photo page's text fades in as the photo lands
+  for (const on of ['topnav', 'viewer-foot']) {
+    expect(vt.anims.find((a) => a.on === on), on).toMatchObject({ duration: 300, delay: 400, props: ['opacity'] })
+  }
+})
+
 test('arrows pressed during a slide are not lost', async ({ page }) => {
   await open(page, '/trip/alps-2026/a02')
   await settled(page)

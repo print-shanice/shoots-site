@@ -114,7 +114,7 @@ export default function Rows({ photos: initial, owner = false, slug }: { photos:
                   <Link
                     href={p.href}
                     prefetch={false}
-                    transitionTypes={['open']}
+                    transitionTypes={['open', 'photo']}
                     draggable={false}
                     aria-label={`photo ${i + 1} of ${photos.length}`}
                     onPointerEnter={() => prefetch(p.href)}

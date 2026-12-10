@@ -19,7 +19,7 @@ export async function settled(page: Page) {
   await page.waitForFunction(() => !(document as Document & { activeViewTransition?: unknown }).activeViewTransition)
 }
 
-export interface RecordedAnimation { pseudo: string | null; duration: number; props: string[] }
+export interface RecordedAnimation { pseudo: string | null; on: string; duration: number; delay: number; props: string[] }
 type Recorded = { anims: RecordedAnimation[]; done: boolean }
 type Recording = Window & { __vt?: Recorded[] }
 
@@ -39,7 +39,9 @@ export async function recordTransitions(page: Page) {
           rec.anims = document.getAnimations().map((a) => {
             const e = a.effect as KeyframeEffect
             const props = new Set(e.getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !skip.includes(p))))
-            return { pseudo: e.pseudoElement, duration: Number(e.getTiming().duration), props: [...props] }
+            const { duration, delay = 0 } = e.getTiming()
+            const on = e.target instanceof Element ? e.target.className.toString() : ''
+            return { pseudo: e.pseudoElement, on, duration: Number(duration), delay, props: [...props] }
           })
         })
         .catch(() => {})
