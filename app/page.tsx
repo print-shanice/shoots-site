@@ -17,7 +17,8 @@ export default async function Home() {
       const open = trip.photos.filter((p) => !p.hidden)
       return { trip, photos: owner && !open.length ? trip.photos : open }
     })
-    .filter((t) => t.photos.length)
+    // an empty trip shows only to the owner, without a strip
+    .filter((t) => t.photos.length || owner)
 
   return (
     <div className="page">
@@ -41,7 +42,7 @@ export default async function Home() {
                   {trip.places}
                 </span>
               </div>
-              <Strip id={trip.slug} name={trip.name} first={i === 0} photos={photos.map((p) => ({ ...photoProps(trip, p, base), href: `${base}/${p.id}?from=home` }))} />
+              {photos.length > 0 && <Strip id={trip.slug} name={trip.name} first={i === trips.findIndex((t) => t.photos.length)} photos={photos.map((p) => ({ ...photoProps(trip, p, base), href: `${base}/${p.id}?from=home` }))} />}
             </section>
           )
         })}

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { signOut } from '@/app/actions'
+import NewTrip from './NewTrip'
 
 export default function Masthead({ owner }: { owner: boolean }) {
   return (
@@ -12,6 +13,7 @@ export default function Masthead({ owner }: { owner: boolean }) {
         </Link>
       </h1>
       <nav className="nav" aria-label="site">
+        {owner && <NewTrip />}
         <Link href="/contact" prefetch>contact</Link>
         {owner && (
           <form action={signOut}>
