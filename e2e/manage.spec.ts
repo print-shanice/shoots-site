@@ -137,3 +137,17 @@ test('a deleted folder photo stays gone, and its file stays in the folder', asyn
   delete s.deleted
   await writeFile(SITE, JSON.stringify(s, null, 2))
 })
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true })
+
+  test('"+ new trip" fits the nav on one line', async ({ page }) => {
+    await open(page, '/')
+    const nav = page.locator('.mast .nav')
+    await expect(nav.getByRole('button', { name: '+ new trip' })).toBeVisible()
+    const middles = await nav.locator('a, button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }))
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(4)
+    const box = (await nav.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+  })
+})
