@@ -53,10 +53,18 @@ create table if not exists link_photos (
   foreign key (trip, photo) references photos(trip, id) on delete cascade
 );
 
+-- photos and trips deleted on the site; npm run sync skips them. photo = '' is the whole trip
+create table if not exists deleted (
+  trip   text not null,
+  photo  text not null default '',
+  primary key (trip, photo)
+);
+
 alter table trips enable row level security;
 alter table photos enable row level security;
 alter table links enable row level security;
 alter table link_photos enable row level security;
+alter table deleted enable row level security;
 
 -- private bucket, read server-side with the service role key
 insert into storage.buckets (id, name, public)

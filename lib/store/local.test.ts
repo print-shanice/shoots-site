@@ -326,6 +326,64 @@ describe('uploads', () => {
   })
 })
 
+describe('deleting', () => {
+  const reload = async () => {
+    vi.resetModules()
+    return (await import('./local')).localStore
+  }
+
+  it('drops folder photos from the site but never from the folder', async () => {
+    const l = (await localStore.createLink('alps-2026', 'mum'))!
+    await localStore.setLinkPhotos('alps-2026', l.id, ['img1', 'img2'], true)
+    await localStore.updateTrip('alps-2026', { order: ['img2', 'img1'] })
+    await localStore.deletePhotos('alps-2026', ['img2', 'nope'])
+    const fresh = await reload()
+    const t = (await fresh.getTrip('alps-2026'))!
+    expect(t.photos.map((p) => p.id)).toEqual(['img1', 'dup', 'dup-2', 'img10'])
+    expect(t.links[0].photos).toEqual(['img1'])
+    expect(await readdir(path.join(root, 'alps 2026'))).toContain('img2.JPG')
+  })
+
+  it('removes uploaded files', async () => {
+    const p = (await localStore.addPhoto('lisbon-2025', 'x.jpg', await jpeg(30, 20)))!
+    await localStore.deletePhotos('lisbon-2025', [p.id])
+    expect((await localStore.getTrip('lisbon-2025'))!.photos.map((x) => x.id)).toEqual(['a'])
+    expect(await readdir(path.join(dir, 'uploads', 'lisbon-2025'))).toEqual([])
+  })
+
+  it("a new upload never takes a deleted photo's id", async () => {
+    await localStore.deletePhotos('lisbon-2025', ['a'])
+    const p = (await localStore.addPhoto('lisbon-2025', 'a.jpg', await jpeg(30, 20)))!
+    expect(p.id).toBe('a-2')
+    expect((await localStore.getTrip('lisbon-2025'))!.photos.map((x) => x.id)).toEqual(['a-2'])
+  })
+
+  it('keeps a folder trip gone, folder and all left alone', async () => {
+    await localStore.deleteTrip('berlin-2025')
+    const fresh = await reload()
+    expect(await fresh.getTrip('berlin-2025')).toBeNull()
+    expect((await fresh.listTrips()).map((t) => t.slug)).toEqual(['alps-2026', 'lisbon-2025'])
+    expect(await readdir(path.join(root, 'berlin 2025'))).toEqual(['a.jpg'])
+    expect(await fresh.createTrip('berlin 2025')).toBe('berlin-2025-2')
+  })
+
+  it('deletes a site-made trip with its uploads', async () => {
+    const slug = await localStore.createTrip('new trip')
+    await localStore.addPhoto(slug, 'a.jpg', await jpeg(30, 20))
+    await localStore.deleteTrip(slug)
+    expect(await localStore.getTrip(slug)).toBeNull()
+    expect(await readdir(path.join(dir, 'uploads'))).not.toContain(slug)
+    expect(JSON.parse(await readFile(data, 'utf8')).trips[slug]).toBeUndefined()
+    expect(await localStore.createTrip('new trip')).toBe('new-trip')
+  })
+
+  it('ignores unknown trips', async () => {
+    await localStore.deleteTrip('nope')
+    await localStore.deletePhotos('nope', ['a'])
+    expect((await localStore.listTrips()).length).toBe(3)
+  })
+})
+
 describe('images', () => {
   it('renders sizes on demand and caches them by version', async () => {
     const t = (await localStore.getTrip('alps-2026'))!

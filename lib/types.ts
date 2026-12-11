@@ -68,6 +68,10 @@ export interface Store {
   getTripByToken(token: string): Promise<Trip | null>
   /** Adds an uploaded jpeg at the end of the trip, hidden from everyone. Null if refused. */
   addPhoto(slug: string, fileName: string, data: Buffer): Promise<Photo | null>
+  /** Removes photos for good; sync never brings them back. */
+  deletePhotos(slug: string, ids: string[]): Promise<void>
+  /** Removes a trip, its photos and links for good; sync never brings it back. */
+  deleteTrip(slug: string): Promise<void>
   updateTrip(slug: string, patch: TripPatch): Promise<void>
   updatePhoto(slug: string, id: string, patch: PhotoPatch): Promise<void>
   updatePhotos(slug: string, ids: string[], patch: PhotoPatch): Promise<void>

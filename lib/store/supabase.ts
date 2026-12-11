@@ -68,9 +68,33 @@ async function load(slug?: string): Promise<Trip[]> {
 const yearOf = (name: string) => Math.max(0, ...(name.match(/\b(19|20)\d\d\b/g) ?? []).map(Number))
 
 async function takenSlugs(): Promise<Set<string>> {
-  const { data, error } = await sb().from('trips').select('slug')
-  if (error) throw error
-  return new Set((data ?? []).map((r) => r.slug as string))
+  const [trips, gone] = await Promise.all([sb().from('trips').select('slug'), sb().from('deleted').select('trip').eq('photo', '')])
+  if (trips.error) throw trips.error
+  if (gone.error) throw gone.error
+  return new Set([...(trips.data ?? []), ...(gone.data ?? [])].map((r) => ('slug' in r ? r.slug : r.trip) as string))
+}
+
+/** Every object under a storage prefix, depth first. */
+async function listTree(prefix: string): Promise<string[]> {
+  const out: string[] = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await sb().storage.from('photos').list(prefix, { limit: 1000, offset })
+    if (error) throw error
+    for (const e of data ?? []) {
+      const full = `${prefix}/${e.name}`
+      if (e.id) out.push(full)
+      else out.push(...(await listTree(full)))
+    }
+    if (!data || data.length < 1000) return out
+  }
+}
+
+async function removeTree(prefix: string) {
+  const files = await listTree(prefix)
+  for (let i = 0; i < files.length; i += 500) {
+    const { error } = await sb().storage.from('photos').remove(files.slice(i, i + 500))
+    if (error) throw error
+  }
 }
 
 async function check(p: PromiseLike<{ error: unknown }>) {
@@ -103,7 +127,9 @@ export const supabaseStore: Store = {
     const { width, height, blur } = await probe(data)
     const { sizes } = await renderAll(data, SIZES)
     const version = BigInt('0x' + createHash('sha256').update(data).digest('hex').slice(0, 12)).toString(36)
-    const id = uniqueSlug(slugify(path.basename(fileName).replace(/\.jpe?g$/i, '')), new Set(trip.photos.map((p) => p.id)))
+    const { data: gone } = await sb().from('deleted').select('photo').eq('trip', slug)
+    const taken = new Set([...trip.photos.map((p) => p.id), ...(gone ?? []).map((r) => r.photo as string)])
+    const id = uniqueSlug(slugify(path.basename(fileName).replace(/\.jpe?g$/i, '')), taken)
     for (const size of SIZES) {
       const { error } = await sb().storage.from('photos').upload(`${slug}/${id}/${version}/${size}.${extension(size)}`, sizes[size]!, {
         contentType: contentType(size), upsert: true, cacheControl: '31536000',
@@ -114,6 +140,25 @@ export const supabaseStore: Store = {
     const position = (last?.[0]?.position ?? -1) + 1
     await check(sb().from('photos').insert({ trip: slug, id, width, height, version, blur, place: '', hidden: true, position }))
     return { id, file: id, width, height, place: '', hidden: true, version, blur }
+  },
+  async deletePhotos(slug, ids) {
+    if (!ids.length) return
+    const { data, error } = await sb().from('photos').select('id').eq('trip', slug).in('id', ids)
+    if (error) throw error
+    const found = (data ?? []).map((r) => r.id as string)
+    if (!found.length) return
+    await check(sb().from('deleted').upsert(found.map((photo) => ({ trip: slug, photo })), { ignoreDuplicates: true }))
+    await check(sb().from('photos').delete().eq('trip', slug).in('id', found))
+    for (const id of found) await removeTree(`${slug}/${id}`)
+  },
+  async deleteTrip(slug) {
+    const { data, error } = await sb().from('trips').select('made').eq('slug', slug).maybeSingle()
+    if (error) throw error
+    if (!data) return
+    if (!data.made) await check(sb().from('deleted').upsert({ trip: slug, photo: '' }, { ignoreDuplicates: true }))
+    await check(sb().from('deleted').delete().eq('trip', slug).neq('photo', ''))
+    await check(sb().from('trips').delete().eq('slug', slug))
+    await removeTree(slug)
   },
   async getTripByToken(token) {
     const { data, error } = await sb().from('links').select('trip').eq('token', token).maybeSingle()

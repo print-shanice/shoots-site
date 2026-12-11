@@ -29,7 +29,11 @@ interface TripState {
   photos: Record<string, PhotoState>
   links?: ShareLink[]
 }
-interface State { trips: Record<string, TripState> }
+interface State {
+  trips: Record<string, TripState>
+  // deleted on the site: never shown again, though the folders keep their files
+  deleted?: { trips: string[]; photos: Record<string, string[]> }
+}
 
 let lock: Promise<unknown> = Promise.resolve()
 function locked<T>(fn: () => Promise<T>): Promise<T> {
@@ -81,6 +85,7 @@ async function scan(): Promise<Scan> {
       const names = (await fs.readdir(/*turbopackIgnore: true*/ dir)).filter((n) => JPEG.test(n) && !n.startsWith('.')).sort(byName)
       if (names.length) sources.set(slugify(e.name), { folder: e.name, dir, names })
     }
+    for (const slug of state.deleted?.trips ?? []) sources.delete(slug)
     for (const [slug, t] of Object.entries(state.trips)) {
       if (t.made && !sources.has(slug)) sources.set(slug, { folder: '', dir: '', names: [] })
     }
@@ -95,10 +100,12 @@ async function scan(): Promise<Scan> {
       }
       const items: { id: string; name: string; abs: string; ps: PhotoState; v: string }[] = []
       const seen = new Set<string>()
+      const gone = new Set(state.deleted?.photos[slug])
       for (const [dir, name] of files) {
         let id = slugify(name.replace(JPEG, ''))
         while (seen.has(id)) id += '-2'
         seen.add(id)
+        if (gone.has(id)) continue
         const abs = path.join(/*turbopackIgnore: true*/ dir, name)
         const st = await fs.stat(/*turbopackIgnore: true*/ abs)
         const v = (Math.round(st.mtimeMs) ^ st.size).toString(36).replace('-', 'n')
@@ -202,7 +209,7 @@ export const localStore: Store = {
   },
   async createTrip(name) {
     return mutate((s) => {
-      const slug = uniqueSlug(slugify(name), new Set(Object.keys(s.trips)))
+      const slug = uniqueSlug(slugify(name), new Set([...Object.keys(s.trips), ...(s.deleted?.trips ?? [])]))
       s.trips[slug] = { folder: '', made: true, name: name.trim(), places: '', visibility: 'private', downloads: false, order: [], photos: {}, links: [] }
       return slug
     })
@@ -212,7 +219,7 @@ export const localStore: Store = {
       const t = s.trips[slug]
       const now = trips.find((x) => x.slug === slug)
       if (!t?.made || !now || now.photos.length || now.links.length) return slug
-      const taken = new Set(Object.keys(s.trips))
+      const taken = new Set([...Object.keys(s.trips), ...(s.deleted?.trips ?? [])])
       taken.delete(slug)
       const next = uniqueSlug(slugify(name), taken)
       if (next !== slug) {
@@ -233,7 +240,8 @@ export const localStore: Store = {
       await fs.mkdir(/*turbopackIgnore: true*/ dir, { recursive: true })
       const onDisk = (await fs.readdir(/*turbopackIgnore: true*/ dir)).map((n) => slugify(n.replace(JPEG, '')))
       const shown = trip.photos.map((p) => p.id)
-      const id = uniqueSlug(slugify(path.basename(fileName).replace(JPEG, '')), new Set([...shown, ...onDisk, ...Object.keys(t.photos)]))
+      const gone = s.deleted?.photos[slug] ?? []
+      const id = uniqueSlug(slugify(path.basename(fileName).replace(JPEG, '')), new Set([...shown, ...onDisk, ...gone, ...Object.keys(t.photos)]))
       await fs.writeFile(/*turbopackIgnore: true*/ path.join(dir, `${id}.jpg`), data)
       // pin the current order so the new photo lands last
       t.order = [...new Set([...shown, ...t.order, id])]
@@ -243,6 +251,45 @@ export const localStore: Store = {
       return id
     })
     return id ? ((await scan()).trips.find((t) => t.slug === slug)?.photos.find((p) => p.id === id) ?? null) : null
+  },
+  async deletePhotos(slug, ids) {
+    const { files } = await scan()
+    const uploads = path.join(/*turbopackIgnore: true*/ UPLOADS, slug) + path.sep
+    const removed = await mutate((s) => {
+      const t = s.trips[slug]
+      if (!t) return []
+      const out: string[] = []
+      const ours = new Set(ids.filter((id) => files.has(`${slug}/${id}`)))
+      for (const id of ours) {
+        const file = files.get(`${slug}/${id}`)!
+        if (file.startsWith(uploads)) out.push(file)
+        else {
+          s.deleted ??= { trips: [], photos: {} }
+          ;(s.deleted.photos[slug] ??= []).push(id)
+        }
+        delete t.photos[id]
+      }
+      t.order = t.order.filter((id) => !ours.has(id))
+      for (const l of t.links ?? []) l.photos = l.photos.filter((id) => !ours.has(id))
+      return out
+    })
+    for (const file of removed) await fs.rm(/*turbopackIgnore: true*/ file, { force: true })
+    last = null
+  },
+  async deleteTrip(slug) {
+    const known = await mutate((s) => {
+      const t = s.trips[slug]
+      if (!t) return false
+      if (!t.made) {
+        s.deleted ??= { trips: [], photos: {} }
+        s.deleted.trips.push(slug)
+      }
+      if (s.deleted) delete s.deleted.photos[slug]
+      delete s.trips[slug]
+      return true
+    })
+    if (known) await fs.rm(/*turbopackIgnore: true*/ path.join(UPLOADS, slug), { recursive: true, force: true })
+    last = null
   },
   async getTripByToken(token) {
     return (await scan()).trips.find((t) => t.links.some((l) => l.token === token)) ?? null
