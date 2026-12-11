@@ -5,7 +5,7 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import type { LinkPatch, Photo, PhotoPatch, ShareLink, Size, Store, Trip, TripPatch, Visibility } from '../types'
 import { SCREEN_SIZES } from '../types'
-import { byName, newPassword, newToken, slugify } from '../util'
+import { byName, newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
 import { extension, probe, renderAll } from '../images'
 
@@ -16,7 +16,8 @@ const JPEG = /\.jpe?g$/i
 
 interface PhotoState { hidden?: boolean; place?: string; w?: number; h?: number; v?: string; blur?: string }
 interface TripState {
-  folder: string
+  folder: string // empty for trips made on the site
+  made?: boolean
   name?: string // shown instead of the folder name
   places: string
   visibility: Visibility | 'link'
@@ -70,15 +71,22 @@ async function scan(): Promise<Scan> {
     const trips: (Trip & { folder: string })[] = []
     const files = new Map<string, string>() // "slug/id" -> absolute path
     const entries = await fs.readdir(/*turbopackIgnore: true*/ ROOT, { withFileTypes: true }).catch(() => [])
+    // slug -> [folder, files in it]
+    const sources = new Map<string, { folder: string; dir: string; names: string[] }>()
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith('_') || e.name.startsWith('.')) continue
       const dir = path.join(/*turbopackIgnore: true*/ ROOT, e.name)
       const names = (await fs.readdir(/*turbopackIgnore: true*/ dir)).filter((n) => JPEG.test(n) && !n.startsWith('.')).sort(byName)
-      if (!names.length) continue
-      const slug = slugify(e.name)
+      if (names.length) sources.set(slugify(e.name), { folder: e.name, dir, names })
+    }
+    for (const [slug, t] of Object.entries(state.trips)) {
+      if (t.made && !sources.has(slug)) sources.set(slug, { folder: '', dir: '', names: [] })
+    }
+    for (const [slug, src] of sources) {
+      const { dir, names } = src
       let t = state.trips[slug]
       if (!t) {
-        t = state.trips[slug] = { folder: e.name, places: '', visibility: 'private', downloads: false, order: [], photos: {}, links: [] }
+        t = state.trips[slug] = { folder: src.folder, places: '', visibility: 'private', downloads: false, order: [], photos: {}, links: [] }
         dirty = true
       }
       const items: { id: string; name: string; abs: string; ps: PhotoState; v: string }[] = []
@@ -111,7 +119,11 @@ async function scan(): Promise<Scan> {
         ...l,
         photos: l.photos.filter((id) => pos.has(id)).sort((a, b) => pos.get(a)! - pos.get(b)!),
       }))
-      trips.push({ slug, name: t.name || e.name, folder: e.name, places: t.places, visibility: t.visibility as Visibility, downloads: t.downloads, photos, links })
+      const name = t.name || src.folder
+      trips.push({
+        slug, name, folder: src.folder || name, places: t.places, visibility: t.visibility as Visibility, downloads: t.downloads, photos, links,
+        ...(t.made && { made: true }),
+      })
     }
     if (dirty) await writeState(state)
     trips.sort((a, b) => year(b.folder) - year(a.folder) || byName(a.folder, b.folder))
@@ -166,13 +178,14 @@ async function ensure(slug: string, p: Photo, src: string, size: Size) {
   await job
 }
 
-async function mutate(fn: (s: State) => void) {
-  await scan()
-  await locked(async () => {
+async function mutate<T>(fn: (s: State, trips: Trip[]) => T): Promise<T> {
+  const { trips } = await scan()
+  return locked(async () => {
     const s = await readState()
-    fn(s)
+    const out = fn(s, trips)
     await writeState(s)
     last = null
+    return out
   })
 }
 
@@ -182,6 +195,28 @@ export const localStore: Store = {
   },
   async getTrip(slug) {
     return (await scan()).trips.find((t) => t.slug === slug) ?? null
+  },
+  async createTrip(name) {
+    return mutate((s) => {
+      const slug = uniqueSlug(slugify(name), new Set(Object.keys(s.trips)))
+      s.trips[slug] = { folder: '', made: true, name: name.trim(), places: '', visibility: 'private', downloads: false, order: [], photos: {}, links: [] }
+      return slug
+    })
+  },
+  async moveTrip(slug, name) {
+    return mutate((s, trips) => {
+      const t = s.trips[slug]
+      const now = trips.find((x) => x.slug === slug)
+      if (!t?.made || !now || now.photos.length || now.links.length) return slug
+      const taken = new Set(Object.keys(s.trips))
+      taken.delete(slug)
+      const next = uniqueSlug(slugify(name), taken)
+      if (next !== slug) {
+        s.trips[next] = t
+        delete s.trips[slug]
+      }
+      return next
+    })
   },
   async getTripByToken(token) {
     return (await scan()).trips.find((t) => t.links.some((l) => l.token === token)) ?? null

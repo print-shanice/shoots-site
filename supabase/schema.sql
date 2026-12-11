@@ -12,6 +12,9 @@ create table if not exists trips (
   created_at  timestamptz not null default now()
 );
 
+-- trips created on the site rather than synced from a photo folder
+alter table trips add column if not exists made boolean not null default false;
+
 create table if not exists photos (
   trip      text not null references trips(slug) on delete cascade,
   id        text not null,

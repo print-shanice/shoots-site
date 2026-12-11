@@ -30,6 +30,7 @@ export interface Trip {
   downloads: boolean // for the public trip
   photos: Photo[] // in display order; the first one is the cover
   links: ShareLink[]
+  made?: boolean // created on the site rather than from a photo folder
 }
 
 export interface TripPatch {
@@ -59,6 +60,10 @@ export const SCREEN_SIZES = [640, 1280, 2048, 3000] as const
 
 export interface Store {
   listTrips(): Promise<Trip[]>
+  /** An empty private trip; returns its slug. */
+  createTrip(name: string): Promise<string>
+  /** Gives an empty site-made trip without links the slug of its name; returns the slug it ends at. */
+  moveTrip(slug: string, name: string): Promise<string>
   getTrip(slug: string): Promise<Trip | null>
   getTripByToken(token: string): Promise<Trip | null>
   updateTrip(slug: string, patch: TripPatch): Promise<void>

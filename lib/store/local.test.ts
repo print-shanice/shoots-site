@@ -238,6 +238,49 @@ describe('share links', () => {
   })
 })
 
+describe('trips made on the site', () => {
+  it('starts empty and private, and is listed', async () => {
+    const slug = await localStore.createTrip('new trip')
+    expect(slug).toBe('new-trip')
+    expect(await localStore.getTrip(slug)).toMatchObject({ name: 'new trip', visibility: 'private', downloads: false, photos: [], links: [], made: true })
+    expect((await localStore.listTrips()).map((t) => t.slug)).toContain('new-trip')
+    expect(await readdir(root)).not.toContain('new trip')
+  })
+
+  it('gets a free slug', async () => {
+    expect(await localStore.createTrip('new trip')).toBe('new-trip')
+    expect(await localStore.createTrip('new trip')).toBe('new-trip-2')
+    expect(await localStore.createTrip('alps 2026')).toBe('alps-2026-2')
+  })
+
+  it('moves to the slug of its name while empty', async () => {
+    const slug = await localStore.createTrip('new trip')
+    await localStore.updateTrip(slug, { name: 'japan 2027' })
+    expect(await localStore.moveTrip(slug, 'japan 2027')).toBe('japan-2027')
+    expect(await localStore.getTrip(slug)).toBeNull()
+    expect(await localStore.getTrip('japan-2027')).toMatchObject({ name: 'japan 2027', made: true })
+    expect((await localStore.listTrips()).map((t) => t.slug)[0]).toBe('japan-2027')
+  })
+
+  it("never takes another trip's slug", async () => {
+    const slug = await localStore.createTrip('new trip')
+    expect(await localStore.moveTrip(slug, 'alps 2026')).toBe('alps-2026-2')
+    expect((await localStore.getTrip('alps-2026'))!.photos.length).toBe(5)
+  })
+
+  it('stays put once it has a link, and folder trips never move', async () => {
+    const slug = await localStore.createTrip('new trip')
+    await localStore.createLink(slug, 'mum')
+    expect(await localStore.moveTrip(slug, 'japan 2027')).toBe(slug)
+    expect(await localStore.moveTrip('lisbon-2025', 'portugal')).toBe('lisbon-2025')
+    expect(await localStore.moveTrip('nope', 'x')).toBe('nope')
+  })
+
+  it('leaves folder trips unmarked', async () => {
+    expect((await localStore.getTrip('lisbon-2025'))!.made).toBeFalsy()
+  })
+})
+
 describe('images', () => {
   it('renders sizes on demand and caches them by version', async () => {
     const t = (await localStore.getTrip('alps-2026'))!

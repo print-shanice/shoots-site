@@ -3,7 +3,7 @@
 // bucket at <trip>/<id>/<version>/<size>.<ext> and are streamed after an access check.
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import type { Photo, ShareLink, Size, Store, Trip } from '../types'
-import { newPassword, newToken } from '../util'
+import { newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
 import { extension } from '../images'
 
@@ -15,7 +15,7 @@ function sb() {
   return client
 }
 
-interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; downloads: boolean; year: number }
+interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; downloads: boolean; year: number; made: boolean }
 interface LinkRow { id: string; trip: string; token: string; name: string; downloads: boolean; position: number; password: string; expires_at: string }
 interface LinkPhotoRow { link: string; photo: string }
 interface PhotoRow { trip: string; id: string; width: number; height: number; place: string; hidden: boolean; position: number; version: string; blur: string }
@@ -33,7 +33,10 @@ function toTrip(t: TripRow, rows: PhotoRow[], links: LinkRow[], linked: LinkPhot
     }
   }
   const own = links.filter((l) => l.trip === t.slug).sort((a, b) => a.position - b.position)
-  return { slug: t.slug, name: t.name, places: t.places ?? '', visibility: t.visibility, downloads: t.downloads, photos, links: own.map(toLink) }
+  return {
+    slug: t.slug, name: t.name, places: t.places ?? '', visibility: t.visibility, downloads: t.downloads, photos, links: own.map(toLink),
+    ...(t.made && { made: true }),
+  }
 }
 
 async function load(slug?: string): Promise<Trip[]> {
@@ -56,7 +59,15 @@ async function load(slug?: string): Promise<Trip[]> {
     if (r.error) throw r.error
     linked = r.data as LinkPhotoRow[]
   }
-  return (trips as TripRow[]).map((t) => toTrip(t, (photos.data ?? []) as PhotoRow[], linkRows, linked)).filter((t) => t.photos.length)
+  return (trips as TripRow[]).map((t) => toTrip(t, (photos.data ?? []) as PhotoRow[], linkRows, linked)).filter((t) => t.photos.length || t.made)
+}
+
+const yearOf = (name: string) => Math.max(0, ...(name.match(/\b(19|20)\d\d\b/g) ?? []).map(Number))
+
+async function takenSlugs(): Promise<Set<string>> {
+  const { data, error } = await sb().from('trips').select('slug')
+  if (error) throw error
+  return new Set((data ?? []).map((r) => r.slug as string))
 }
 
 async function check(p: PromiseLike<{ error: unknown }>) {
@@ -68,6 +79,20 @@ export const supabaseStore: Store = {
   listTrips: () => load(),
   async getTrip(slug) {
     return (await load(slug))[0] ?? null
+  },
+  async createTrip(name) {
+    const slug = uniqueSlug(slugify(name), await takenSlugs())
+    await check(sb().from('trips').insert({ slug, name: name.trim(), year: yearOf(name), places: '', visibility: 'private', downloads: false, made: true }))
+    return slug
+  },
+  async moveTrip(slug, name) {
+    const trip = (await load(slug))[0]
+    if (!trip?.made || trip.photos.length || trip.links.length) return slug
+    const taken = await takenSlugs()
+    taken.delete(slug)
+    const next = uniqueSlug(slugify(name), taken)
+    if (next !== slug) await check(sb().from('trips').update({ slug: next, year: yearOf(name) }).eq('slug', slug))
+    return next
   },
   async getTripByToken(token) {
     const { data, error } = await sb().from('links').select('trip').eq('token', token).maybeSingle()

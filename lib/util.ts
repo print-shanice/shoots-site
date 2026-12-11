@@ -10,6 +10,13 @@ export function slugify(s: string): string {
     .replace(/^-+|-+$/g, '') || 'x'
 }
 
+/** base, base-2, base-3, … whichever is free. */
+export function uniqueSlug(base: string, taken: ReadonlySet<string>): string {
+  let slug = base
+  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`
+  return slug
+}
+
 export function newToken(): string {
   return randomBytes(9).toString('base64url')
 }

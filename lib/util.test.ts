@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byName, newPassword, newToken, safeEqual, slugify } from './util'
+import { byName, newPassword, newToken, safeEqual, slugify, uniqueSlug } from './util'
 import { WORDS } from './words'
 
 describe('slugify', () => {
@@ -53,5 +53,13 @@ describe('safeEqual', () => {
 describe('byName', () => {
   it('sorts numerically and ignores case', () => {
     expect(['img10', 'IMG2', 'img1'].sort(byName)).toEqual(['img1', 'IMG2', 'img10'])
+  })
+})
+
+describe('uniqueSlug', () => {
+  it('adds -2, -3 when taken', () => {
+    expect(uniqueSlug('new-trip', new Set())).toBe('new-trip')
+    expect(uniqueSlug('new-trip', new Set(['new-trip']))).toBe('new-trip-2')
+    expect(uniqueSlug('new-trip', new Set(['new-trip', 'new-trip-2']))).toBe('new-trip-3')
   })
 })
