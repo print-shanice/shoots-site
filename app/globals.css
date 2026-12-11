@@ -171,6 +171,9 @@ html.curtained { overflow: hidden; }
 .upload-line { position: absolute; left: 0; right: 0; bottom: -7px; height: 1px; background: var(--line); }
 .upload-line i { display: block; height: 100%; background: var(--petrol); transition: width .2s linear; }
 
+.trip-delete { display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; margin-top: 48px; border-top: 1px solid var(--line); padding-top: 4px; }
+.text-btn.grey { color: var(--grey); }
+
 /* owner: who sees what */
 .lenses { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
 .seg .n { color: var(--grey); font-size: 12px; }
@@ -314,6 +317,7 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
   .modes .count { display: inline; margin-left: auto; font-size: 13px; }
   .tile .tick { left: auto; top: auto; right: 8px; bottom: 8px; }
   .pending .tile { width: 100%; height: auto; }
+  .trip-delete .ask { width: 100%; padding-top: 10px; }
   .bar-space { display: block; height: 76px; }
   @keyframes bar-up { from { transform: translateY(100%); } }
   .audience-bar {

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { finishUpload, startUpload } from '@/app/actions'
+import { finishUpload, setOrder, startUpload } from '@/app/actions'
 import { JPEG_NAME, MAX_UPLOAD } from '@/lib/types'
 
 export interface Pending { key: number; progress: number; id?: string }
@@ -32,6 +32,9 @@ export function useUploads(slug: string, shown: readonly string[]) {
   const queue = useRef<{ key: number; file: File }[]>([])
   const running = useRef(0)
   const next = useRef(0)
+  const arrived = useRef<{ key: number; id: string }[]>([])
+  const latest = useRef(shown)
+  latest.current = shown
 
   const update = (key: number, change: Partial<Pending>) => setPending((all) => all.map((p) => (p.key === key ? { ...p, ...change } : p)))
   const fail = (key: number) => {
@@ -47,8 +50,18 @@ export function useUploads(slug: string, shown: readonly string[]) {
     if (target.key) id = res.status < 300 && res.status >= 200 ? await finishUpload(slug, target.key, file.name).catch(() => null) : null
     else if (res.status === 201) id = (JSON.parse(res.body) as { id: string }).id
     if (!id) return fail(key)
+    arrived.current.push({ key, id })
     update(key, { progress: 1, id })
     router.refresh()
+  }, [slug, router])
+
+  // two at a time can finish out of order: put the batch in the order it was picked
+  const settle = useCallback(() => {
+    const ids = arrived.current.sort((a, b) => a.key - b.key).map((a) => a.id)
+    arrived.current = []
+    if (ids.length < 2) return
+    const rest = latest.current.filter((id) => !ids.includes(id))
+    setOrder(slug, [...rest, ...ids]).then(() => router.refresh(), () => {})
   }, [slug, router])
 
   const pump = useCallback(() => {
@@ -59,9 +72,10 @@ export function useUploads(slug: string, shown: readonly string[]) {
         running.current--
         setBatch((b) => ({ ...b, done: b.done + 1 }))
         pump()
+        if (!running.current && !queue.current.length) settle()
       })
     }
-  }, [upload])
+  }, [upload, settle])
 
   const add = useCallback((files: Iterable<File>) => {
     const list = [...files]

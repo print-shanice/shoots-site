@@ -40,7 +40,7 @@ export default function TripView({ trip, owner: signedIn, token }: { trip: Trip;
         </span>
       </nav>
       {owner ? (
-        <Audiences slug={trip.slug} title={title} photos={props} visibility={trip.visibility} downloads={trip.downloads} links={trip.links} />
+        <Audiences slug={trip.slug} name={trip.name} title={title} photos={props} visibility={trip.visibility} downloads={trip.downloads} links={trip.links} />
       ) : (
         <>
           <header className="trip-head" data-reveal>{title}</header>

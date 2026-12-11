@@ -1,11 +1,13 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
 import Rows, { type RowsMode } from './Rows'
 import { PlayList } from './Slideshow'
 import { PendingTiles, hasFiles, useUploads } from './Uploads'
 import {
-  createLink, deleteLink, extendLink, newLinkPassword, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos, setVisibility,
+  createLink, deleteLink, deletePhotos, deleteTrip, extendLink, newLinkPassword, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos,
+  setVisibility,
 } from '@/app/actions'
 import { extendedEnd, linkEnded } from '@/lib/ends'
 import type { PhotoProps } from '@/lib/access'
@@ -48,10 +50,13 @@ function reduce(m: Model, c: Change): Model {
 /** Owner trip page: who sees what. "me" is every photo; "everyone" and each share link can be picked
  *  photo by photo or previewed exactly as that audience sees it. */
 export default function Audiences({
-  slug, title, photos, visibility, downloads, links,
+  slug, name, title, photos: given, visibility, downloads, links,
 }: {
-  slug: string; title: React.ReactNode; photos: PhotoProps[]; visibility: Visibility; downloads: boolean; links: ShareLink[]
+  slug: string; name: string; title: React.ReactNode; photos: PhotoProps[]; visibility: Visibility; downloads: boolean; links: ShareLink[]
 }) {
+  // deleted here, before the page catches up
+  const [gone, setGone] = useState<ReadonlySet<string>>(NONE)
+  const photos = useMemo(() => (gone.size ? given.filter((p) => !gone.has(p.id)) : given), [given, gone])
   const base = useMemo<Model>(() => ({
     vis: visibility,
     downloads: { [EVERYONE]: downloads, ...Object.fromEntries(links.map((l) => [l.id, l.downloads])) },
@@ -74,6 +79,10 @@ export default function Audiences({
   const up = useUploads(slug, ids)
   const fileInput = useRef<HTMLInputElement>(null)
   const [dropping, setDropping] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(NONE)
+  const [ask, setAsk] = useState<'photos' | 'trip' | null>(null)
+  const router = useRouter()
 
   const link = m.links.find((l) => l.id === lens)
   const current = lens === EVERYONE || link ? lens : ME
@@ -119,7 +128,37 @@ export default function Audiences({
     setSwapped(true)
     setConfirm(null)
     anchor.current = null
+    stopSelecting()
   }
+  const stopSelecting = () => {
+    setSelecting(false)
+    setSelected(NONE)
+    setAsk(null)
+  }
+  const select = (id: string, range: boolean) => {
+    const i = photos.findIndex((p) => p.id === id)
+    const on = !selected.has(id)
+    let ids = [id]
+    if (range && anchor.current !== null) {
+      const [a, b] = [Math.min(anchor.current, i), Math.max(anchor.current, i)]
+      ids = photos.slice(a, b + 1).map((p) => p.id)
+    }
+    anchor.current = i
+    const next = new Set(selected)
+    for (const x of ids) if (on) next.add(x); else next.delete(x)
+    setSelected(next)
+    setAsk(null)
+  }
+  const removeSelected = () => {
+    const ids = [...selected]
+    setGone((g) => new Set([...g, ...ids]))
+    stopSelecting()
+    startTransition(() => deletePhotos(slug, ids))
+  }
+  const removeTrip = () => startTransition(async () => {
+    await deleteTrip(slug)
+    router.push('/')
+  })
   const act = (c: Change, save: () => Promise<unknown>) => startTransition(async () => { apply(c); await save() })
 
   const pick = (id: string, range: boolean) => {
@@ -241,11 +280,26 @@ export default function Audiences({
             <button type="button" className="text-btn" onClick={add}>+ new link</button>
           </div>
           <div className="end">
-            {current === ME ? (
+            {current === ME && selecting ? (
+              ask === 'photos' ? (
+                <>
+                  <span>delete {count(selected.size)} for good?</span>
+                  <button type="button" className="text-btn" onClick={removeSelected}>delete</button>
+                  <button type="button" className="text-btn" onClick={() => setAsk(null)}>keep</button>
+                </>
+              ) : (
+                <>
+                  <span className="grey">{selected.size} chosen</span>
+                  {selected.size > 0 && <button type="button" className="text-btn" onClick={() => setAsk('photos')}>delete {selected.size}</button>}
+                  <button type="button" className="text-btn" onClick={stopSelecting}>done</button>
+                </>
+              )
+            ) : current === ME ? (
               <>
                 {up.adding && <span className="grey">{up.adding}</span>}
                 {up.failed && <span className="grey">{up.failed}</span>}
                 {(photos.length > 0 || up.pending.length > 0) && <button type="button" className="text-btn" onClick={() => fileInput.current?.click()}>add photos</button>}
+                {photos.length > 0 && <button type="button" className="text-btn" onClick={() => { anchor.current = null; setSelecting(true) }}>select</button>}
               </>
             ) : (
               <>
@@ -304,9 +358,29 @@ export default function Audiences({
             <button type="button" className="text-btn" onClick={() => fileInput.current?.click()}>add photos</button>
           </div>
         ) : (
-          <Rows slug={slug} photos={shown} mode={rowsMode} chosen={chosen} onPick={pick} reveal={!swapped} />
+          <Rows
+            slug={slug}
+            photos={shown}
+            mode={selecting ? 'pick' : rowsMode}
+            chosen={selecting ? selected : chosen}
+            onPick={selecting ? select : pick}
+            reveal={!swapped}
+          />
         )}
         {current === ME && <PendingTiles pending={up.pending} />}
+        {current === ME && !selecting && (
+          <div className="trip-delete">
+            {ask === 'trip' ? (
+              <>
+                <span className="ask">delete {name}{photos.length ? ` and its ${count(photos.length)}` : ''} for good?</span>
+                <button type="button" className="text-btn" onClick={removeTrip}>delete</button>
+                <button type="button" className="text-btn" onClick={() => setAsk(null)}>keep</button>
+              </>
+            ) : (
+              <button type="button" className="text-btn grey" onClick={() => setAsk('trip')}>delete trip</button>
+            )}
+          </div>
+        )}
         {current !== ME && mode === 'preview' && !shown.length && <p className="grey empty">nothing here yet</p>}
       </div>
       {current !== ME && (
@@ -343,6 +417,8 @@ export default function Audiences({
     </>
   )
 }
+
+const count = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toLowerCase()
 
