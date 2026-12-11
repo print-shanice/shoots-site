@@ -282,7 +282,7 @@ describe('uploads', () => {
   it('finishes an online upload, then clears it', async () => {
     const inc = online()
     const key = '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg'
-    expect(await actions.finishUpload('alps-2026', key, 'a.jpg')).toBe(true)
+    expect(await actions.finishUpload('alps-2026', key, 'a.jpg')).toBe('img-1')
     expect(inc.take).toHaveBeenCalledWith(key)
     expect(store.addPhoto).toHaveBeenCalledWith('alps-2026', 'a.jpg', Buffer.from('jpeg'))
     expect(inc.drop).toHaveBeenCalledWith(key)
@@ -292,19 +292,19 @@ describe('uploads', () => {
   it('clears a refused upload too', async () => {
     const inc = online()
     store.addPhoto.mockResolvedValue(null)
-    expect(await actions.finishUpload('alps-2026', '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg', 'a.jpg')).toBe(false)
+    expect(await actions.finishUpload('alps-2026', '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg', 'a.jpg')).toBeNull()
     expect(inc.drop).toHaveBeenCalled()
   })
 
   it.each(['alps-2026/a/v/640.webp', '_incoming/../alps-2026/x.jpg', '_incoming/abc.jpg', ''])('only takes files from the incoming folder, not %j', async (key) => {
     const inc = online()
-    expect(await actions.finishUpload('alps-2026', key, 'a.jpg')).toBe(false)
+    expect(await actions.finishUpload('alps-2026', key, 'a.jpg')).toBeNull()
     expect(inc.take).not.toHaveBeenCalled()
     expect(store.addPhoto).not.toHaveBeenCalled()
   })
 
   it('has nothing to finish locally', async () => {
-    expect(await actions.finishUpload('alps-2026', '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg', 'a.jpg')).toBe(false)
+    expect(await actions.finishUpload('alps-2026', '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg', 'a.jpg')).toBeNull()
   })
 })
 

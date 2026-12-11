@@ -1,7 +1,8 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import sharp from 'sharp'
 import { expect, test, type Page } from '@playwright/test'
-import { OWNER_STATE, open, ready } from './helpers'
+import { OWNER_STATE, expectPhotosLoaded, open, ready } from './helpers'
 
 test.use({ storageState: OWNER_STATE })
 
@@ -10,9 +11,17 @@ const SITE = path.resolve('.e2e/site.json')
 // takes trips made by a test back out of the server's saved settings
 const forget = async (...slugs: string[]) => {
   const s = JSON.parse(await readFile(SITE, 'utf8'))
-  for (const slug of slugs) delete s.trips[slug]
+  for (const slug of slugs) {
+    delete s.trips[slug]
+    await rm(path.resolve('.e2e/uploads', slug), { recursive: true, force: true })
+  }
   await writeFile(SITE, JSON.stringify(s, null, 2))
 }
+
+const jpeg = async (name: string, width: number, height: number) => ({
+  name, mimeType: 'image/jpeg', buffer: await sharp({ create: { width, height, channels: 3, background: '#7a2b2b' } }).jpeg().toBuffer(),
+})
+const lens = (page: Page, name: string) => page.getByRole('group', { name: 'who sees it' }).getByRole('button', { name: new RegExp(`^${name}`) })
 
 const newTrip = async (page: Page, name: string) => {
   await open(page, '/')
@@ -36,4 +45,44 @@ test('a new trip is named in place and stays private', async ({ page }) => {
   const visitor = await page.request.fetch('/trip/japan-2027', { headers: { cookie: '' } })
   expect(await visitor.text()).not.toContain('japan 2027')
   await forget('japan-2027')
+})
+
+test('photos added to a trip wait, hidden, at the end', async ({ page }) => {
+  await newTrip(page, 'upload 2027')
+  await expect(page).toHaveURL(/\/trip\/upload-2027$/)
+  await expect(page.getByRole('button', { name: 'add photos' })).toHaveCount(1)
+  await page.locator('input[type=file]').setInputFiles([await jpeg('IMG_0001.jpg', 900, 600), await jpeg('IMG_0002.jpg', 600, 900)])
+  await expect(page.locator('.rows .tile')).toHaveCount(2)
+  await expect(page.locator('.pending .tile')).toHaveCount(0)
+  await expectPhotosLoaded(page)
+  await expect(lens(page, 'me')).toContainText('2')
+  await expect(lens(page, 'everyone')).toContainText('0')
+
+  // a third goes last; a file that isn't a jpeg is refused
+  const png = { name: 'x.jpg', mimeType: 'image/jpeg', buffer: await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).png().toBuffer() }
+  await page.locator('input[type=file]').setInputFiles([await jpeg('IMG_0000.jpg', 900, 600), png])
+  await expect(page.getByText("couldn't add 1")).toBeVisible()
+  await expect(page.locator('.rows .tile')).toHaveCount(3)
+  const ids = await page.locator('.rows .tile a').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.split('/').pop()))
+  expect(ids).toEqual(['img-0001', 'img-0002', 'img-0000'])
+  await forget('upload-2027')
+})
+
+test('photos can be dropped onto a trip', async ({ page }) => {
+  await open(page, '/trip/lisbon-2025')
+  const file = await jpeg('dropped.jpg', 900, 600)
+  const transfer = await page.evaluateHandle(({ b64, name }) => {
+    const dt = new DataTransfer()
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+    dt.items.add(new File([bytes], name, { type: 'image/jpeg' }))
+    return dt
+  }, { b64: file.buffer.toString('base64'), name: file.name })
+  await page.locator('.rows .tile').first().dispatchEvent('drop', { dataTransfer: transfer })
+  await expect(page.locator('.rows .tile')).toHaveCount(7)
+  // put it back
+  const s = JSON.parse(await readFile(SITE, 'utf8'))
+  delete s.trips['lisbon-2025'].photos.dropped
+  s.trips['lisbon-2025'].order = []
+  await writeFile(SITE, JSON.stringify(s, null, 2))
+  await rm(path.resolve('.e2e/uploads/lisbon-2025'), { recursive: true, force: true })
 })

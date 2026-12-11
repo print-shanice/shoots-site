@@ -117,16 +117,16 @@ export async function startUpload(slug: string, name: string, size: number): Pro
   return { url: `/api/upload/${encodeURIComponent(slug)}?name=${encodeURIComponent(name)}`, key: '' }
 }
 
-/** Online: makes the sizes from an uploaded original, then removes the original. */
-export async function finishUpload(slug: string, key: string, name: string): Promise<boolean> {
+/** Online: makes the sizes from an uploaded original, then removes the original. Returns the photo's id. */
+export async function finishUpload(slug: string, key: string, name: string): Promise<string | null> {
   await mustOwn()
   const incoming = store.incoming
-  if (!incoming || typeof key !== 'string' || !INCOMING.test(key) || !validName(name)) return false
+  if (!incoming || typeof key !== 'string' || !INCOMING.test(key) || !validName(name)) return null
   try {
     const data = await incoming.take(key)
     const photo = data && (await store.addPhoto(slug, name, data))
     refresh()
-    return !!photo
+    return photo ? photo.id : null
   } finally {
     await incoming.drop(key)
   }

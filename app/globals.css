@@ -160,6 +160,17 @@ html.curtained { overflow: hidden; }
 .tools button { background: #fff; color: var(--petrol); border: 0; padding: 0 12px; min-height: 34px; font: 14px var(--sans); text-transform: lowercase; cursor: pointer; }
 .tools button:hover { background: var(--lilac); }
 
+/* owner: adding photos */
+.empty-add { display: flex; align-items: center; justify-content: center; min-height: 46vh; border: 1px solid var(--line); }
+.drop-zone { transition: outline-color .2s ease; outline: 1px solid transparent; outline-offset: 8px; }
+.drop-zone.dropping { outline-color: var(--petrol); }
+.pending { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.rows:empty + .pending { margin-top: 0; }
+.pending .tile { height: 260px; aspect-ratio: 3 / 2; }
+.pending .frame { width: 100%; height: 100%; }
+.upload-line { position: absolute; left: 0; right: 0; bottom: -7px; height: 1px; background: var(--line); }
+.upload-line i { display: block; height: 100%; background: var(--petrol); transition: width .2s linear; }
+
 /* owner: who sees what */
 .lenses { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
 .seg .n { color: var(--grey); font-size: 12px; }
@@ -302,6 +313,7 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
   .modes .seg, .modes .text-btn { font-size: 13px; min-height: 40px; }
   .modes .count { display: inline; margin-left: auto; font-size: 13px; }
   .tile .tick { left: auto; top: auto; right: 8px; bottom: 8px; }
+  .pending .tile { width: 100%; height: auto; }
   .bar-space { display: block; height: 76px; }
   @keyframes bar-up { from { transform: translateY(100%); } }
   .audience-bar {

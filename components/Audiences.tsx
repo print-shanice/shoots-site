@@ -3,6 +3,7 @@
 import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState } from 'react'
 import Rows, { type RowsMode } from './Rows'
 import { PlayList } from './Slideshow'
+import { PendingTiles, hasFiles, useUploads } from './Uploads'
 import {
   createLink, deleteLink, extendLink, newLinkPassword, renameLink, setDownloads, setHiddenMany, setLinkDownloads, setLinkPhotos, setVisibility,
 } from '@/app/actions'
@@ -69,6 +70,10 @@ export default function Audiences({
   const inlineName = useRef<HTMLInputElement>(null)
   const sheetName = useRef<HTMLInputElement>(null)
   const memory = `shoots:audience:${slug}`
+  const ids = useMemo(() => photos.map((p) => p.id), [photos])
+  const up = useUploads(slug, ids)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [dropping, setDropping] = useState(false)
 
   const link = m.links.find((l) => l.id === lens)
   const current = lens === EVERYONE || link ? lens : ME
@@ -237,7 +242,11 @@ export default function Audiences({
           </div>
           <div className="end">
             {current === ME ? (
-              <span className="grey total">{photos.length} photos</span>
+              <>
+                {up.adding && <span className="grey">{up.adding}</span>}
+                {up.failed && <span className="grey">{up.failed}</span>}
+                {(photos.length > 0 || up.pending.length > 0) && <button type="button" className="text-btn" onClick={() => fileInput.current?.click()}>add photos</button>}
+              </>
             ) : (
               <>
                 <div className="modes">
@@ -266,8 +275,38 @@ export default function Audiences({
           </div>
         )}
       </header>
-      <div key={`${current}:${mode}`} className={swapped ? 'view-swap' : undefined}>
-        <Rows slug={slug} photos={shown} mode={rowsMode} chosen={chosen} onPick={pick} reveal={!swapped} />
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/jpeg"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) up.add(e.target.files)
+          e.target.value = ''
+        }}
+      />
+      <div
+        key={`${current}:${mode}`}
+        className={[swapped && 'view-swap', current === ME && 'drop-zone', dropping && 'dropping'].filter(Boolean).join(' ') || undefined}
+        onDragOverCapture={current === ME ? (e) => { if (hasFiles(e)) { e.preventDefault(); setDropping(true) } } : undefined}
+        onDragLeave={current === ME ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false) } : undefined}
+        onDropCapture={current === ME ? (e) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          e.stopPropagation()
+          setDropping(false)
+          up.add(e.dataTransfer.files)
+        } : undefined}
+      >
+        {current === ME && !photos.length && !up.pending.length ? (
+          <div className="empty-add">
+            <button type="button" className="text-btn" onClick={() => fileInput.current?.click()}>add photos</button>
+          </div>
+        ) : (
+          <Rows slug={slug} photos={shown} mode={rowsMode} chosen={chosen} onPick={pick} reveal={!swapped} />
+        )}
+        {current === ME && <PendingTiles pending={up.pending} />}
         {current !== ME && mode === 'preview' && !shown.length && <p className="grey empty">nothing here yet</p>}
       </div>
       {current !== ME && (
