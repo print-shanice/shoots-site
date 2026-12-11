@@ -155,17 +155,23 @@ export const supabaseStore: Store = {
     const version = BigInt('0x' + createHash('sha256').update(data).digest('hex').slice(0, 12)).toString(36)
     const { data: gone } = await sb().from('deleted').select('photo').eq('trip', slug)
     const taken = new Set([...trip.photos.map((p) => p.id), ...(gone ?? []).map((r) => r.photo as string)])
-    const id = uniqueSlug(slugify(path.basename(fileName).replace(/\.jpe?g$/i, '')), taken)
-    for (const size of SIZES) {
-      const { error } = await sb().storage.from('photos').upload(`${slug}/${id}/${version}/${size}.${extension(size)}`, sizes[size]!, {
-        contentType: contentType(size), upsert: true, cacheControl: '31536000',
-      })
-      if (error) throw error
+    const base = slugify(path.basename(fileName).replace(/\.jpe?g$/i, ''))
+    // phones can name every photo image.jpg: a same-named upload finishing first takes the id, so try the next
+    for (let tries = 0; ; tries++) {
+      const id = uniqueSlug(base, taken)
+      for (const size of SIZES) {
+        const { error } = await sb().storage.from('photos').upload(`${slug}/${id}/${version}/${size}.${extension(size)}`, sizes[size]!, {
+          contentType: contentType(size), upsert: true, cacheControl: '31536000',
+        })
+        if (error) throw error
+      }
+      const { data: last } = await sb().from('photos').select('position').eq('trip', slug).order('position', { ascending: false }).limit(1)
+      const position = (last?.[0]?.position ?? -1) + 1
+      const { error } = await sb().from('photos').insert({ trip: slug, id, width, height, version, blur, place: '', hidden: true, position })
+      if (!error) return { id, file: id, width, height, place: '', hidden: true, version, blur }
+      if (error.code !== '23505' || tries >= 4) throw error
+      taken.add(id)
     }
-    const { data: last } = await sb().from('photos').select('position').eq('trip', slug).order('position', { ascending: false }).limit(1)
-    const position = (last?.[0]?.position ?? -1) + 1
-    await check(sb().from('photos').insert({ trip: slug, id, width, height, version, blur, place: '', hidden: true, position }))
-    return { id, file: id, width, height, place: '', hidden: true, version, blur }
   },
   async deletePhotos(slug, ids) {
     if (!ids.length) return
