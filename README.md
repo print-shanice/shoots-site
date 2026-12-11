@@ -34,9 +34,11 @@ unit tests sit next to the code they cover (`*.test.ts`). browser tests are in `
 
 when signed in, a trip page shows every photo, and switches to what everyone or a share link sees: pick photos for it (shift-click for a range) or preview it. photos can be reordered, given a place and set as the cover. in the photo view: `h` public on/off, `c` set cover, `p` edit place.
 
+trips can also be made on the site (`+ new trip`), and photos added to any trip (`add photos`, or drop jpegs onto it). new photos are hidden until picked for everyone. `select` deletes photos, and `delete trip` sits at the bottom of a trip. deleting is permanent: `npm run sync` skips deleted photos and trips, and never touches the photo folders. locally, uploads are kept in `.data/uploads/`.
+
 ## deployment
 
-1. create a supabase project and run `supabase/schema.sql` in the sql editor
+1. create a supabase project and run `supabase/schema.sql` in the sql editor (it is safe to run again after an update)
 2. set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`, then run `npm run sync` to upload the photos (`npm run sync -- "trip name"` for one trip, `-- --dry` to preview)
 3. on vercel, set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OWNER_PASSWORD` (12+ characters), `SESSION_SECRET` (32+ characters) and `CRON_SECRET`
 
