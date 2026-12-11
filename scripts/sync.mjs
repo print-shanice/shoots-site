@@ -1,7 +1,8 @@
 // npm run sync [-- "europe 2026"] [-- --dry]
 // Uploads each trip's top-level JPEGs to Supabase: WebP at 640/1280/2048/3000 px, a 1200 px JPEG
 // preview and a 3000 px JPEG download, metadata stripped. Already uploaded photos are skipped unless the
-// file changed, local settings are copied on a trip's first upload, and nothing is deleted.
+// file changed, local settings are copied on a trip's first upload, and nothing is deleted. Photos and
+// trips deleted on the site are skipped.
 import { promises as fs } from 'fs'
 import path from 'path'
 import sharp from 'sharp'
@@ -83,24 +84,39 @@ const dirs = (await fs.readdir(ROOT, { withFileTypes: true }))
   .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
   .filter((d) => !only.length || only.includes(d.name))
 
+// deleted on the site: photo '' is the whole trip
+const gone = new Map()
+if (!dry) {
+  for (const r of await must(sb.from('deleted').select('trip, photo'))) {
+    if (!gone.has(r.trip)) gone.set(r.trip, new Set())
+    gone.get(r.trip).add(r.photo)
+  }
+}
+
 let uploaded = 0
 for (const d of dirs) {
   const names = (await fs.readdir(path.join(ROOT, d.name))).filter((n) => JPEG.test(n) && !n.startsWith('.')).sort(byName)
   if (!names.length) continue
   const slug = slugify(d.name)
   const ls = local.trips?.[slug]
-  const ids = []
+  const all = []
   const seen = new Set()
   for (const n of names) {
     let id = slugify(n.replace(JPEG, ''))
     while (seen.has(id)) id += '-2'
     seen.add(id)
-    ids.push({ id, file: n })
+    all.push({ id, file: n })
   }
   if (dry) {
-    console.log(`${d.name}: ${ids.length} photos`)
+    console.log(`${d.name}: ${all.length} photos`)
     continue
   }
+  const skip = gone.get(slug) ?? new Set()
+  if (skip.has('')) {
+    console.log(`${d.name}: deleted on the site, skipped`)
+    continue
+  }
+  const ids = all.filter((p) => !skip.has(p.id))
 
   const existing = await must(sb.from('trips').select('slug').eq('slug', slug))
   const created = !existing.length
