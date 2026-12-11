@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { endSession, isOwner, noteFailure, passwordMatches, signInAllowed, startSession, unlockLink } from '@/lib/auth'
 import { linkFor } from '@/lib/access'
 import { store } from '@/lib/store'
-import type { Visibility } from '@/lib/types'
+import { JPEG_NAME, MAX_UPLOAD, type Visibility } from '@/lib/types'
 import { newPassword, safeEqual } from '@/lib/util'
 import { extendedEnd } from '@/lib/ends'
 
@@ -73,12 +73,63 @@ export async function setPlaces(slug: string, places: string) {
   refresh()
 }
 
-export async function renameTrip(slug: string, name: string) {
+/** Returns the trip's slug afterwards: an empty trip made on the site takes the slug of its name. */
+export async function renameTrip(slug: string, name: string): Promise<string> {
   await mustOwn()
   const clean = String(name).replace(/\s+/g, ' ').trim().slice(0, 80)
-  if (!clean) return
+  if (!clean) return slug
   await store.updateTrip(slug, { name: clean })
+  const now = await store.moveTrip(slug, clean)
   refresh()
+  return now
+}
+
+export async function createTrip(): Promise<string> {
+  await mustOwn()
+  const slug = await store.createTrip('new trip')
+  refresh()
+  return slug
+}
+
+export async function deleteTrip(slug: string) {
+  await mustOwn()
+  if (typeof slug !== 'string') return
+  await store.deleteTrip(slug)
+  refresh()
+}
+
+export async function deletePhotos(slug: string, ids: string[]) {
+  await mustOwn()
+  if (!validIds(ids)) return
+  await store.deletePhotos(slug, ids)
+  refresh()
+}
+
+const INCOMING = /^_incoming\/[0-9a-f-]{36}\.jpg$/
+const validName = (name: unknown): name is string => typeof name === 'string' && name.length <= 200 && JPEG_NAME.test(name)
+
+/** Where to send one photo: a signed storage url online, the upload route locally. */
+export async function startUpload(slug: string, name: string, size: number): Promise<{ url: string; key: string } | null> {
+  await mustOwn()
+  if (!validName(name) || typeof size !== 'number' || !(size > 0 && size <= MAX_UPLOAD)) return null
+  if (!(await store.getTrip(slug))) return null
+  if (store.incoming) return store.incoming.target()
+  return { url: `/api/upload/${encodeURIComponent(slug)}?name=${encodeURIComponent(name)}`, key: '' }
+}
+
+/** Online: makes the sizes from an uploaded original, then removes the original. */
+export async function finishUpload(slug: string, key: string, name: string): Promise<boolean> {
+  await mustOwn()
+  const incoming = store.incoming
+  if (!incoming || typeof key !== 'string' || !INCOMING.test(key) || !validName(name)) return false
+  try {
+    const data = await incoming.take(key)
+    const photo = data && (await store.addPhoto(slug, name, data))
+    refresh()
+    return !!photo
+  } finally {
+    await incoming.drop(key)
+  }
 }
 
 export async function setOrder(slug: string, order: string[]) {

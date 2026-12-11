@@ -58,7 +58,22 @@ export const SIZES = ['640', '1280', '2048', '3000', 'og', 'dl'] as const
 export type Size = (typeof SIZES)[number]
 export const SCREEN_SIZES = [640, 1280, 2048, 3000] as const
 
+/** Uploads: jpegs up to 50 MB. */
+export const MAX_UPLOAD = 50 * 1024 * 1024
+export const JPEG_NAME = /\.jpe?g$/i
+
+/** Where the browser puts an original before it is processed (online only). */
+export interface Incoming {
+  /** A signed url to PUT one file to, and the key it lands at. */
+  target(): Promise<{ url: string; key: string }>
+  take(key: string): Promise<Buffer | null>
+  drop(key: string): Promise<void>
+  /** Removes files left by uploads that never finished. */
+  sweep(): Promise<void>
+}
+
 export interface Store {
+  incoming?: Incoming
   listTrips(): Promise<Trip[]>
   /** An empty private trip; returns its slug. */
   createTrip(name: string): Promise<string>

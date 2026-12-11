@@ -22,6 +22,12 @@ const store = vi.hoisted(() => ({
   updateLink: vi.fn(),
   setLinkPhotos: vi.fn(),
   deleteLink: vi.fn(),
+  createTrip: vi.fn(),
+  moveTrip: vi.fn(),
+  addPhoto: vi.fn(),
+  deletePhotos: vi.fn(),
+  deleteTrip: vi.fn(),
+  incoming: undefined as undefined | { target: ReturnType<typeof vi.fn>; take: ReturnType<typeof vi.fn>; drop: ReturnType<typeof vi.fn> },
 }))
 
 vi.mock('@/lib/auth', () => auth)
@@ -44,6 +50,10 @@ beforeEach(() => {
   store.getTrip.mockResolvedValue(trip())
   store.getTripByToken.mockImplementation(async (token: string) => (token === 'tok123' ? trip() : null))
   store.createLink.mockImplementation(async (_: string, name: string) => ({ id: 'new', token: 't', name, downloads: false, photos: [] }))
+  store.createTrip.mockResolvedValue('new-trip')
+  store.moveTrip.mockImplementation(async (slug: string) => slug)
+  store.addPhoto.mockResolvedValue({ id: 'img-1' })
+  store.incoming = undefined
 })
 
 afterEach(() => {
@@ -74,6 +84,9 @@ describe('owner check', () => {
     ['setHiddenMany', () => actions.setHiddenMany('alps-2026', ['a'], true)],
     ['makeCover', () => actions.makeCover('alps-2026', 'c')],
     ['setPhotoPlace', () => actions.setPhotoPlace('alps-2026', 'a', 'x')],
+    ['createTrip', () => actions.createTrip()],
+    ['deletePhotos', () => actions.deletePhotos('alps-2026', ['a'])],
+    ['deleteTrip', () => actions.deleteTrip('alps-2026')],
   ]
 
   it.each(calls)('%s refuses visitors and changes nothing', async (_, call) => {
@@ -83,6 +96,7 @@ describe('owner check', () => {
     expect(store.updatePhoto).not.toHaveBeenCalled()
     expect(store.updatePhotos).not.toHaveBeenCalled()
     for (const f of [store.createLink, store.updateLink, store.setLinkPhotos, store.deleteLink]) expect(f).not.toHaveBeenCalled()
+    for (const f of [store.createTrip, store.moveTrip, store.addPhoto, store.deletePhotos, store.deleteTrip]) expect(f).not.toHaveBeenCalled()
   })
 
   it.each(calls)('%s saves and refreshes for the owner', async (_, call) => {
@@ -194,6 +208,103 @@ describe('share links', () => {
     expect(store.updateLink).toHaveBeenCalledWith('alps-2026', 'l1', { password: expect.stringMatching(/^[a-z]+-[a-z]+-[a-z]+-\d\d$/) })
     await actions.deleteLink('alps-2026', 'l1')
     expect(store.deleteLink).toHaveBeenCalledWith('alps-2026', 'l1')
+  })
+})
+
+describe('making and deleting', () => {
+  it('makes a trip called "new trip" and returns its slug', async () => {
+    expect(await actions.createTrip()).toBe('new-trip')
+    expect(store.createTrip).toHaveBeenCalledWith('new trip')
+  })
+
+  it('returns the slug a rename ends at', async () => {
+    store.moveTrip.mockResolvedValue('japan-2027')
+    expect(await actions.renameTrip('new-trip', 'japan 2027')).toBe('japan-2027')
+    expect(store.updateTrip).toHaveBeenCalledWith('new-trip', { name: 'japan 2027' })
+    expect(store.moveTrip).toHaveBeenCalledWith('new-trip', 'japan 2027')
+    expect(await actions.renameTrip('new-trip', '  ')).toBe('new-trip')
+  })
+
+  it('deletes photos and trips', async () => {
+    await actions.deletePhotos('alps-2026', ['a', 'c'])
+    expect(store.deletePhotos).toHaveBeenCalledWith('alps-2026', ['a', 'c'])
+    await actions.deletePhotos('alps-2026', 'a' as never)
+    expect(store.deletePhotos).toHaveBeenCalledTimes(1)
+    await actions.deleteTrip('alps-2026')
+    expect(store.deleteTrip).toHaveBeenCalledWith('alps-2026')
+    await actions.deleteTrip(1 as never)
+    expect(store.deleteTrip).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('uploads', () => {
+  const MB = 1024 * 1024
+  const online = () => {
+    store.incoming = {
+      target: vi.fn(async () => ({ url: 'https://sb/upload?token=x', key: '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg' })),
+      take: vi.fn(async () => Buffer.from('jpeg')),
+      drop: vi.fn(),
+    }
+    return store.incoming
+  }
+
+  it('locally, sends the file to the upload route', async () => {
+    expect(await actions.startUpload('alps-2026', 'IMG 1.jpg', 3 * MB)).toEqual({ url: '/api/upload/alps-2026?name=IMG%201.jpg', key: '' })
+  })
+
+  it('online, hands out a signed upload', async () => {
+    const inc = online()
+    expect(await actions.startUpload('alps-2026', 'a.JPEG', 3 * MB)).toEqual({ url: 'https://sb/upload?token=x', key: '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg' })
+    expect(inc.target).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['a png', 'a.png', MB],
+    ['a name without an extension', 'jpg', MB],
+    ['an empty file', 'a.jpg', 0],
+    ['over 50 MB', 'a.jpg', 50 * MB + 1],
+    ['a size that is not a number', 'a.jpg', '5' as never],
+    ['a long name', `${'a'.repeat(300)}.jpg`, MB],
+  ])('refuses %s', async (_, name, size) => {
+    const inc = online()
+    expect(await actions.startUpload('alps-2026', name, size)).toBeNull()
+    expect(inc.target).not.toHaveBeenCalled()
+  })
+
+  it('refuses unknown trips and visitors', async () => {
+    store.getTrip.mockResolvedValue(null)
+    expect(await actions.startUpload('nope', 'a.jpg', MB)).toBeNull()
+    auth.owner = false
+    await expect(actions.startUpload('alps-2026', 'a.jpg', MB)).rejects.toThrow('sign in first')
+    await expect(actions.finishUpload('alps-2026', '_incoming/x.jpg', 'a.jpg')).rejects.toThrow('sign in first')
+  })
+
+  it('finishes an online upload, then clears it', async () => {
+    const inc = online()
+    const key = '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg'
+    expect(await actions.finishUpload('alps-2026', key, 'a.jpg')).toBe(true)
+    expect(inc.take).toHaveBeenCalledWith(key)
+    expect(store.addPhoto).toHaveBeenCalledWith('alps-2026', 'a.jpg', Buffer.from('jpeg'))
+    expect(inc.drop).toHaveBeenCalledWith(key)
+    expect(revalidatePath).toHaveBeenCalledWith('/', 'layout')
+  })
+
+  it('clears a refused upload too', async () => {
+    const inc = online()
+    store.addPhoto.mockResolvedValue(null)
+    expect(await actions.finishUpload('alps-2026', '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg', 'a.jpg')).toBe(false)
+    expect(inc.drop).toHaveBeenCalled()
+  })
+
+  it.each(['alps-2026/a/v/640.webp', '_incoming/../alps-2026/x.jpg', '_incoming/abc.jpg', ''])('only takes files from the incoming folder, not %j', async (key) => {
+    const inc = online()
+    expect(await actions.finishUpload('alps-2026', key, 'a.jpg')).toBe(false)
+    expect(inc.take).not.toHaveBeenCalled()
+    expect(store.addPhoto).not.toHaveBeenCalled()
+  })
+
+  it('has nothing to finish locally', async () => {
+    expect(await actions.finishUpload('alps-2026', '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg', 'a.jpg')).toBe(false)
   })
 })
 

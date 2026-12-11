@@ -22,7 +22,7 @@ export default function TripName({ slug, name }: { slug: string; name: string })
     const el = ref.current!
     const text = clean(el.textContent ?? '')
     el.textContent = text || name
-    if (text && text !== name) start(() => renameTrip(slug, text))
+    if (text && text !== name) start(async () => { await renameTrip(slug, text) })
   }
 
   return (
