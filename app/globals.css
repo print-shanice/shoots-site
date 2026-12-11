@@ -161,6 +161,7 @@ html.curtained { overflow: hidden; }
 .tools button:hover { background: var(--lilac); }
 
 /* owner: adding photos */
+.file-input { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .empty-add { display: flex; align-items: center; justify-content: center; min-height: 46vh; border: 1px solid var(--line); }
 .drop-zone { transition: outline-color .2s ease; outline: 1px solid transparent; outline-offset: 8px; }
 .drop-zone.dropping { outline-color: var(--petrol); }

@@ -334,7 +334,9 @@ export default function Audiences({
         type="file"
         accept="image/jpeg"
         multiple
-        hidden
+        className="file-input"
+        tabIndex={-1}
+        aria-hidden="true"
         onChange={(e) => {
           if (e.target.files) up.add(e.target.files)
           e.target.value = ''

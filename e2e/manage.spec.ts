@@ -51,6 +51,8 @@ test('photos added to a trip wait, hidden, at the end', async ({ page }) => {
   await newTrip(page, 'upload 2027')
   await expect(page).toHaveURL(/\/trip\/upload-2027$/)
   await expect(page.getByRole('button', { name: 'add photos' })).toHaveCount(1)
+  // iOS Safari won't open a file input that is display: none
+  expect(await page.locator('input[type=file]').evaluate((el) => getComputedStyle(el).display)).not.toBe('none')
   await page.locator('input[type=file]').setInputFiles([await jpeg('IMG_0001.jpg', 900, 600), await jpeg('IMG_0002.jpg', 600, 900)])
   await expect(page.locator('.rows .tile')).toHaveCount(2)
   await expect(page.locator('.pending .tile')).toHaveCount(0)
