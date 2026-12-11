@@ -30,6 +30,7 @@ export default defineConfig({
       STORE: 'local',
       SHOOTS_DIR: path.join(DIR, 'shoots'),
       SITE_DATA: path.join(DIR, 'site.json'),
+      UPLOADS_DIR: path.join(DIR, 'uploads'),
       MEDIA_CACHE: path.join(DIR, 'cache'),
       OWNER_PASSWORD,
       SESSION_SECRET: 'e2e-session-secret-that-is-long-enough',

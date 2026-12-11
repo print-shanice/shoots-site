@@ -3,9 +3,12 @@
 // bucket at <trip>/<id>/<version>/<size>.<ext> and are streamed after an access check.
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import type { Photo, ShareLink, Size, Store, Trip } from '../types'
+import path from 'path'
 import { newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
-import { extension } from '../images'
+import { contentType, extension, isJpeg, probe, renderAll } from '../images'
+import { SIZES } from '../types'
+import { createHash } from 'crypto'
 
 let client: SupabaseClient | null = null
 function sb() {
@@ -93,6 +96,24 @@ export const supabaseStore: Store = {
     const next = uniqueSlug(slugify(name), taken)
     if (next !== slug) await check(sb().from('trips').update({ slug: next, year: yearOf(name) }).eq('slug', slug))
     return next
+  },
+  async addPhoto(slug, fileName, data) {
+    const trip = (await load(slug))[0]
+    if (!trip || !(await isJpeg(data))) return null
+    const { width, height, blur } = await probe(data)
+    const { sizes } = await renderAll(data, SIZES)
+    const version = BigInt('0x' + createHash('sha256').update(data).digest('hex').slice(0, 12)).toString(36)
+    const id = uniqueSlug(slugify(path.basename(fileName).replace(/\.jpe?g$/i, '')), new Set(trip.photos.map((p) => p.id)))
+    for (const size of SIZES) {
+      const { error } = await sb().storage.from('photos').upload(`${slug}/${id}/${version}/${size}.${extension(size)}`, sizes[size]!, {
+        contentType: contentType(size), upsert: true, cacheControl: '31536000',
+      })
+      if (error) throw error
+    }
+    const { data: last } = await sb().from('photos').select('position').eq('trip', slug).order('position', { ascending: false }).limit(1)
+    const position = (last?.[0]?.position ?? -1) + 1
+    await check(sb().from('photos').insert({ trip: slug, id, width, height, version, blur, place: '', hidden: true, position }))
+    return { id, file: id, width, height, place: '', hidden: true, version, blur }
   },
   async getTripByToken(token) {
     const { data, error } = await sb().from('links').select('trip').eq('token', token).maybeSingle()

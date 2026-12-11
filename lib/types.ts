@@ -66,6 +66,8 @@ export interface Store {
   moveTrip(slug: string, name: string): Promise<string>
   getTrip(slug: string): Promise<Trip | null>
   getTripByToken(token: string): Promise<Trip | null>
+  /** Adds an uploaded jpeg at the end of the trip, hidden from everyone. Null if refused. */
+  addPhoto(slug: string, fileName: string, data: Buffer): Promise<Photo | null>
   updateTrip(slug: string, patch: TripPatch): Promise<void>
   updatePhoto(slug: string, id: string, patch: PhotoPatch): Promise<void>
   updatePhotos(slug: string, ids: string[], patch: PhotoPatch): Promise<void>

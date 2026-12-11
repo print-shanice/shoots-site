@@ -1,16 +1,18 @@
 // Local store: reads trips from SHOOTS_DIR. Used when Supabase isn't configured.
 // A trip is a top-level folder (not starting with "_" or ".") containing JPEGs; RAW files are ignored.
 // Site settings (visibility, order, places, hidden, share links) are stored in .data/site.json.
+// Photos uploaded on the site are kept in .data/uploads/<slug>/, never in the trip folders.
 import { promises as fs } from 'fs'
 import path from 'path'
 import type { LinkPatch, Photo, PhotoPatch, ShareLink, Size, Store, Trip, TripPatch, Visibility } from '../types'
 import { SCREEN_SIZES } from '../types'
 import { byName, newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
-import { extension, probe, renderAll } from '../images'
+import { extension, isJpeg, probe, renderAll } from '../images'
 
 const ROOT = process.env.SHOOTS_DIR || path.resolve(/*turbopackIgnore: true*/ process.cwd(), '..')
 const DATA = process.env.SITE_DATA || path.join(/*turbopackIgnore: true*/ process.cwd(), '.data', 'site.json')
+const UPLOADS = process.env.UPLOADS_DIR || path.join(/*turbopackIgnore: true*/ process.cwd(), '.data', 'uploads')
 const CACHE = process.env.MEDIA_CACHE || path.join(/*turbopackIgnore: true*/ process.cwd(), '.cache', 'media')
 const JPEG = /\.jpe?g$/i
 
@@ -69,7 +71,7 @@ async function scan(): Promise<Scan> {
     const state = await readState()
     let dirty = false
     const trips: (Trip & { folder: string })[] = []
-    const files = new Map<string, string>() // "slug/id" -> absolute path
+    const paths = new Map<string, string>() // "slug/id" -> absolute path
     const entries = await fs.readdir(/*turbopackIgnore: true*/ ROOT, { withFileTypes: true }).catch(() => [])
     // slug -> [folder, files in it]
     const sources = new Map<string, { folder: string; dir: string; names: string[] }>()
@@ -83,7 +85,9 @@ async function scan(): Promise<Scan> {
       if (t.made && !sources.has(slug)) sources.set(slug, { folder: '', dir: '', names: [] })
     }
     for (const [slug, src] of sources) {
-      const { dir, names } = src
+      const up = path.join(/*turbopackIgnore: true*/ UPLOADS, slug)
+      const uploaded = (await fs.readdir(/*turbopackIgnore: true*/ up).catch(() => [] as string[])).filter((n) => JPEG.test(n) && !n.startsWith('.')).sort(byName)
+      const files = [...src.names.map((n) => [src.dir, n]), ...uploaded.map((n) => [up, n])]
       let t = state.trips[slug]
       if (!t) {
         t = state.trips[slug] = { folder: src.folder, places: '', visibility: 'private', downloads: false, order: [], photos: {}, links: [] }
@@ -91,7 +95,7 @@ async function scan(): Promise<Scan> {
       }
       const items: { id: string; name: string; abs: string; ps: PhotoState; v: string }[] = []
       const seen = new Set<string>()
-      for (const name of names) {
+      for (const [dir, name] of files) {
         let id = slugify(name.replace(JPEG, ''))
         while (seen.has(id)) id += '-2'
         seen.add(id)
@@ -99,7 +103,7 @@ async function scan(): Promise<Scan> {
         const st = await fs.stat(/*turbopackIgnore: true*/ abs)
         const v = (Math.round(st.mtimeMs) ^ st.size).toString(36).replace('-', 'n')
         items.push({ id, name, abs, ps: (t.photos[id] ??= {}), v })
-        files.set(`${slug}/${id}`, abs)
+        paths.set(`${slug}/${id}`, abs)
       }
       // probe new or changed photos, 4 at a time
       const stale = items.filter((it) => !it.ps.w || !it.ps.blur || it.ps.v !== it.v)
@@ -127,7 +131,7 @@ async function scan(): Promise<Scan> {
     }
     if (dirty) await writeState(state)
     trips.sort((a, b) => year(b.folder) - year(a.folder) || byName(a.folder, b.folder))
-    last = { trips: trips.map(({ folder: _, ...t }) => t), files, at: Date.now() }
+    last = { trips: trips.map(({ folder: _, ...t }) => t), files: paths, at: Date.now() }
     return last
   })
 }
@@ -217,6 +221,28 @@ export const localStore: Store = {
       }
       return next
     })
+  },
+  async addPhoto(slug, fileName, data) {
+    const trip = (await scan()).trips.find((t) => t.slug === slug)
+    if (!trip || !(await isJpeg(data))) return null
+    const id = await locked(async () => {
+      const s = await readState()
+      const t = s.trips[slug]
+      if (!t) return null
+      const dir = path.join(/*turbopackIgnore: true*/ UPLOADS, slug)
+      await fs.mkdir(/*turbopackIgnore: true*/ dir, { recursive: true })
+      const onDisk = (await fs.readdir(/*turbopackIgnore: true*/ dir)).map((n) => slugify(n.replace(JPEG, '')))
+      const shown = trip.photos.map((p) => p.id)
+      const id = uniqueSlug(slugify(path.basename(fileName).replace(JPEG, '')), new Set([...shown, ...onDisk, ...Object.keys(t.photos)]))
+      await fs.writeFile(/*turbopackIgnore: true*/ path.join(dir, `${id}.jpg`), data)
+      // pin the current order so the new photo lands last
+      t.order = [...new Set([...shown, ...t.order, id])]
+      t.photos[id] = { hidden: true }
+      await writeState(s)
+      last = null
+      return id
+    })
+    return id ? ((await scan()).trips.find((t) => t.slug === slug)?.photos.find((p) => p.id === id) ?? null) : null
   },
   async getTripByToken(token) {
     return (await scan()).trips.find((t) => t.links.some((l) => l.token === token)) ?? null

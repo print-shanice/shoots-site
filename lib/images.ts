@@ -63,3 +63,12 @@ export async function probe(file: string | Buffer): Promise<{ width: number; hei
   const tiny = await sharp(file, { failOn: 'none' }).rotate().resize(24, 24, { fit: 'inside' }).webp({ quality: 50 }).toBuffer()
   return { ...dims, blur: `data:image/webp;base64,${tiny.toString('base64')}` }
 }
+
+/** True for data sharp reads as a JPEG. */
+export async function isJpeg(data: Buffer): Promise<boolean> {
+  try {
+    return (await sharp(data).metadata()).format === 'jpeg'
+  } catch {
+    return false
+  }
+}

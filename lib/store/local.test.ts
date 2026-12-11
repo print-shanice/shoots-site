@@ -44,6 +44,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await rm(data, { force: true })
+  await rm(path.join(dir, 'uploads'), { recursive: true, force: true })
+  vi.stubEnv('UPLOADS_DIR', path.join(dir, 'uploads'))
   vi.stubEnv('SHOOTS_DIR', root)
   vi.stubEnv('SITE_DATA', data)
   vi.stubEnv('MEDIA_CACHE', path.join(dir, 'cache'))
@@ -278,6 +280,49 @@ describe('trips made on the site', () => {
 
   it('leaves folder trips unmarked', async () => {
     expect((await localStore.getTrip('lisbon-2025'))!.made).toBeFalsy()
+  })
+})
+
+describe('uploads', () => {
+  it('adds a photo to a site-made trip, hidden, at the end', async () => {
+    const slug = await localStore.createTrip('new trip')
+    const a = await localStore.addPhoto(slug, 'IMG_0001.JPG', await jpeg(300, 200))
+    const b = await localStore.addPhoto(slug, 'IMG_0002.jpg', await jpeg(200, 300))
+    expect(a).toMatchObject({ id: 'img-0001', width: 300, height: 200, hidden: true })
+    expect(b).toMatchObject({ id: 'img-0002', width: 200, height: 300, hidden: true })
+    expect((await localStore.getTrip(slug))!.photos.map((p) => p.id)).toEqual(['img-0001', 'img-0002'])
+  })
+
+  it('adds to a folder trip without writing to the folder', async () => {
+    const before = await readdir(path.join(root, 'lisbon 2025'))
+    await localStore.updateTrip('lisbon-2025', { order: ['a'] })
+    await localStore.addPhoto('lisbon-2025', 'z.jpg', await jpeg(300, 200))
+    await localStore.addPhoto('lisbon-2025', 'b.jpg', await jpeg(300, 200))
+    expect((await localStore.getTrip('lisbon-2025'))!.photos.map((p) => p.id)).toEqual(['a', 'z', 'b'])
+    expect(await readdir(path.join(root, 'lisbon 2025'))).toEqual(before)
+  })
+
+  it('never reuses an id', async () => {
+    const p = await localStore.addPhoto('lisbon-2025', 'a.jpg', await jpeg(300, 200))
+    const q = await localStore.addPhoto('lisbon-2025', 'a.jpeg', await jpeg(300, 200))
+    expect([p!.id, q!.id]).toEqual(['a-2', 'a-3'])
+    expect((await localStore.getTrip('lisbon-2025'))!.photos.map((x) => x.id)).toEqual(['a', 'a-2', 'a-3'])
+  })
+
+  it('refuses files that are not jpegs, and unknown trips', async () => {
+    const png = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).png().toBuffer()
+    expect(await localStore.addPhoto('lisbon-2025', 'x.jpg', png)).toBeNull()
+    expect(await localStore.addPhoto('lisbon-2025', 'x.jpg', Buffer.from('not an image'))).toBeNull()
+    expect(await localStore.addPhoto('nope', 'x.jpg', await jpeg(10, 10))).toBeNull()
+    expect((await localStore.getTrip('lisbon-2025'))!.photos.length).toBe(1)
+  })
+
+  it('serves uploaded photos', async () => {
+    const slug = await localStore.createTrip('new trip')
+    await localStore.addPhoto(slug, 'a.jpg', await jpeg(300, 200))
+    const t = (await localStore.getTrip(slug))!
+    const img = await sharp(await localStore.image(t, t.photos[0], '640')).metadata()
+    expect([img.format, img.width]).toEqual(['webp', 300])
   })
 })
 
