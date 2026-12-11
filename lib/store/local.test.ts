@@ -114,6 +114,24 @@ describe('two copies of the store', () => {
   })
 })
 
+describe('a scan and a save in another copy at the same time', () => {
+  it('never undo the save', async () => {
+    vi.resetModules()
+    const { localStore: other } = await import('./local')
+    await other.listTrips()
+    // new photos make this copy's first scan probe and save, while the other copy's scan is still cached
+    for (let i = 0; i < 12; i++) await put(`berlin 2025/new${i}.jpg`, await jpeg(400, 300))
+    try {
+      const scanning = localStore.listTrips()
+      await other.updateTrip('lisbon-2025', { name: 'portugal' })
+      await scanning
+      expect(JSON.parse(await readFile(data, 'utf8')).trips['lisbon-2025'].name).toBe('portugal')
+    } finally {
+      for (let i = 0; i < 12; i++) await rm(path.join(root, `berlin 2025/new${i}.jpg`))
+    }
+  })
+})
+
 describe('saving settings', () => {
   it('updates a trip', async () => {
     await localStore.updateTrip('alps-2026', { visibility: 'public', places: '  zermatt  ', downloads: true })

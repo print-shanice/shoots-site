@@ -76,6 +76,7 @@ async function scan(): Promise<Scan> {
   if (fresh(last, await stamp())) return last
   return locked(async () => {
     if (fresh(last, await stamp())) return last
+    const read = await stamp()
     const state = await readState()
     let dirty = false
     const trips: (Trip & { folder: string })[] = []
@@ -140,9 +141,14 @@ async function scan(): Promise<Scan> {
         ...(t.made && { made: true }),
       })
     }
-    if (dirty) await writeState(state)
+    // probe results are only a cache: never save over settings another copy saved meanwhile
+    let seen = read
+    if (dirty && (await stamp()) === read) {
+      await writeState(state)
+      seen = await stamp()
+    }
     trips.sort((a, b) => year(b.folder) - year(a.folder) || byName(a.folder, b.folder))
-    last = { trips: trips.map(({ folder: _, ...t }) => t), files: paths, at: Date.now(), stamp: await stamp() }
+    last = { trips: trips.map(({ folder: _, ...t }) => t), files: paths, at: Date.now(), stamp: seen }
     return last
   })
 }
