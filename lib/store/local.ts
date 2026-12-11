@@ -64,14 +64,18 @@ async function inBatches<T>(items: T[], n: number, fn: (t: T) => Promise<void>) 
   for (let i = 0; i < items.length; i += n) await Promise.all(items.slice(i, i + n).map(fn))
 }
 
-interface Scan { trips: Trip[]; files: Map<string, string>; at: number }
+interface Scan { trips: Trip[]; files: Map<string, string>; at: number; stamp: string }
 let last: Scan | null = null
 
-/** Folder scan, cached for 2 s. */
+// the data file's mtime and size: other module copies (route handlers) write it too
+const stamp = () => fs.stat(/*turbopackIgnore: true*/ DATA).then((st) => `${st.mtimeMs}:${st.size}`, () => '')
+const fresh = (s: Scan | null, now: string): s is Scan => !!s && Date.now() - s.at < 2000 && s.stamp === now
+
+/** Folder scan, cached for 2 s unless the settings change. */
 async function scan(): Promise<Scan> {
-  if (last && Date.now() - last.at < 2000) return last
+  if (fresh(last, await stamp())) return last
   return locked(async () => {
-    if (last && Date.now() - last.at < 2000) return last
+    if (fresh(last, await stamp())) return last
     const state = await readState()
     let dirty = false
     const trips: (Trip & { folder: string })[] = []
@@ -138,7 +142,7 @@ async function scan(): Promise<Scan> {
     }
     if (dirty) await writeState(state)
     trips.sort((a, b) => year(b.folder) - year(a.folder) || byName(a.folder, b.folder))
-    last = { trips: trips.map(({ folder: _, ...t }) => t), files: paths, at: Date.now() }
+    last = { trips: trips.map(({ folder: _, ...t }) => t), files: paths, at: Date.now(), stamp: await stamp() }
     return last
   })
 }

@@ -104,6 +104,16 @@ describe('changed photos', () => {
   })
 })
 
+describe('two copies of the store', () => {
+  it("see each other's changes at once", async () => {
+    await localStore.listTrips()
+    vi.resetModules()
+    const { localStore: other } = await import('./local')
+    await other.updateTrip('lisbon-2025', { places: 'lisbon' })
+    expect((await localStore.getTrip('lisbon-2025'))!.places).toBe('lisbon')
+  })
+})
+
 describe('saving settings', () => {
   it('updates a trip', async () => {
     await localStore.updateTrip('alps-2026', { visibility: 'public', places: '  zermatt  ', downloads: true })
