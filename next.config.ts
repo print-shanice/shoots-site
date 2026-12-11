@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next'
 
 const dev = process.env.NODE_ENV !== 'production'
+// uploads go from the browser straight to supabase storage
+const storage = process.env.SUPABASE_URL ? ` ${new URL(process.env.SUPABASE_URL).origin}` : ''
 
 // strict CSP: same-origin only, no framing, no referrer leaks
 const csp = [
@@ -9,7 +11,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
+  `connect-src 'self'${storage}${dev ? ' ws: wss:' : ''}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -2,13 +2,13 @@
 // The service role key is server-only (never NEXT_PUBLIC_). Images live in the private "photos"
 // bucket at <trip>/<id>/<version>/<size>.<ext> and are streamed after an access check.
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
-import type { Photo, ShareLink, Size, Store, Trip } from '../types'
+import type { Incoming, Photo, ShareLink, Size, Store, Trip } from '../types'
 import path from 'path'
 import { newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
 import { contentType, extension, isJpeg, probe, renderAll } from '../images'
 import { SIZES } from '../types'
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 
 let client: SupabaseClient | null = null
 function sb() {
@@ -102,7 +102,33 @@ async function check(p: PromiseLike<{ error: unknown }>) {
   if (error) throw error
 }
 
+const INCOMING = '_incoming'
+
+/** Originals the browser uploads before they are processed; private, removed once used. */
+const incoming: Incoming = {
+  async target() {
+    const key = `${INCOMING}/${randomUUID()}.jpg`
+    const { data, error } = await sb().storage.from('photos').createSignedUploadUrl(key)
+    if (error || !data) throw error ?? new Error('no upload url')
+    return { url: data.signedUrl, key }
+  },
+  async take(key) {
+    const { data, error } = await sb().storage.from('photos').download(key)
+    return error || !data ? null : Buffer.from(await data.arrayBuffer())
+  },
+  async drop(key) {
+    await sb().storage.from('photos').remove([key])
+  },
+  async sweep() {
+    const { data, error } = await sb().storage.from('photos').list(INCOMING, { limit: 1000 })
+    if (error) throw error
+    const old = (data ?? []).filter((f) => f.id && Date.parse(f.created_at ?? '') < Date.now() - 86_400_000).map((f) => `${INCOMING}/${f.name}`)
+    if (old.length) await sb().storage.from('photos').remove(old)
+  },
+}
+
 export const supabaseStore: Store = {
+  incoming,
   listTrips: () => load(),
   async getTrip(slug) {
     return (await load(slug))[0] ?? null
@@ -238,7 +264,9 @@ export const supabaseStore: Store = {
   },
 }
 
+/** Daily: keeps the project awake and clears uploads that never finished. */
 export async function ping() {
   const { error } = await sb().from('trips').select('slug').limit(1)
   if (error) throw error
+  await incoming.sweep()
 }

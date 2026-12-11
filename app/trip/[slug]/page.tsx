@@ -5,6 +5,8 @@ import { canSee, mediaSrc } from '@/lib/access'
 import { store } from '@/lib/store'
 
 export const dynamic = 'force-dynamic'
+// uploads are resized in finishUpload
+export const maxDuration = 60
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const trip = await store.getTrip((await params).slug)
