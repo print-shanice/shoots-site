@@ -1,5 +1,12 @@
 export const GAP = 12
 
+/** Row height to aim for. Wide: three 3:2 landscapes to a row. Narrow (< 700 px): a landscape gets the
+ *  whole row, or two share one while picking. */
+export function rowTarget(width: number, pick = false): number {
+  if (width >= 700) return Math.round((width - 2 * GAP) / 4.5)
+  return pick ? Math.round(width * 0.3) : Math.min(260, Math.round(width * 0.6))
+}
+
 interface Sized { width: number; height: number }
 
 /** Justified layout: rows of equal height that fill the width. A row ends once it is no taller than

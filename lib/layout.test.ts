@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GAP, layout } from './layout'
+import { GAP, layout, rowTarget } from './layout'
 
 const ph = (w: number, h: number) => ({ width: w, height: h })
 const rowWidth = (r: { items: { width: number; height: number }[]; height: number }) =>
@@ -69,5 +69,23 @@ describe('layout', () => {
       const four = [land, land, land, land]
       expect(layout(four, 1000, 260, { closest: true })).toEqual(layout(four, 1000, 260))
     })
+  })
+})
+
+describe('rowTarget', () => {
+  const land = ph(3, 2)
+
+  it('puts three landscapes to a row on wide screens', () => {
+    for (const width of [700, 950, 1100, 1366, 1900, 2500]) {
+      const rows = layout(Array(9).fill(land), width, rowTarget(width), { closest: true })
+      expect(rows.map((r) => r.items.length), `${width}px`).toEqual([3, 3, 3])
+    }
+  })
+
+  it('gives a landscape the whole row on a phone, and two while picking', () => {
+    for (const width of [350, 390, 430]) {
+      expect(layout([land, land], width, rowTarget(width), { closest: true }).map((r) => r.items.length)).toEqual([1, 1])
+      expect(layout([land, land], width, rowTarget(width, true), { closest: true }).map((r) => r.items.length)).toEqual([2])
+    }
   })
 })

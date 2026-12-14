@@ -6,7 +6,7 @@ import Frame from './Frame'
 import { usePrefetch } from './usePrefetch'
 import { setOrder } from '@/app/actions'
 import type { PhotoProps } from '@/lib/access'
-import { layout } from '@/lib/layout'
+import { layout, rowTarget } from '@/lib/layout'
 
 const useIsoLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -41,11 +41,8 @@ export default function Rows({
     return () => ro.disconnect()
   }, [])
 
-  // narrow screens: break rows nearest a width-based target, so a landscape photo spans the width;
-  // while picking, two landscapes share a row
-  const narrow = width > 0 && width < 700
-  const target = !narrow ? 260 : pick ? Math.round(width * 0.3) : Math.min(260, Math.round(width * 0.6))
-  const rows = width ? layout(photos, width, target, { closest: narrow }) : []
+  const target = width ? rowTarget(width, pick) : 260
+  const rows = width ? layout(photos, width, target, { closest: true }) : []
 
   const moveBefore = (id: string, before: string | null) => {
     if (id === before) return
