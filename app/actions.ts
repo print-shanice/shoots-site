@@ -132,6 +132,16 @@ export async function finishUpload(slug: string, key: string, name: string): Pro
   }
 }
 
+/** Front page order. Trips missing from the list (made meanwhile) stay first. */
+export async function orderTrips(slugs: string[]) {
+  await mustOwn()
+  if (!validIds(slugs)) return
+  const all = (await store.listTrips()).map((t) => t.slug)
+  const order = [...new Set(slugs.filter((s) => all.includes(s)))]
+  await store.orderTrips([...all.filter((s) => !order.includes(s)), ...order])
+  refresh()
+}
+
 export async function setOrder(slug: string, order: string[]) {
   await mustOwn()
   if (!validIds(order)) return

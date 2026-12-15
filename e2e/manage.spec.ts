@@ -149,13 +149,67 @@ test('a deleted folder photo stays gone, and its file stays in the folder', asyn
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true })
 
-  test('"+ new trip" fits the nav on one line', async ({ page }) => {
+  test('"+ new trip" and "order" fit the nav on one line, without contact', async ({ page }) => {
     await open(page, '/')
     const nav = page.locator('.mast .nav')
     await expect(nav.getByRole('button', { name: '+ new trip' })).toBeVisible()
-    const middles = await nav.locator('a, button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }))
+    await expect(nav.getByRole('button', { name: 'order', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'contact' })).toBeHidden()
+    const lines = await page.locator('.mast h1 a, .mast .nav > *').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => e.getClientRects().length === 1 && e.scrollWidth <= (e as HTMLElement).offsetWidth + 1))
+    expect(lines.every(Boolean)).toBe(true)
+    const word = (await page.locator('.mast h1').boundingBox())!
+    expect(word.x + word.width).toBeLessThanOrEqual((await nav.boundingBox())!.x)
+    const middles = await nav.locator('a, button').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }))
     expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(4)
     const box = (await nav.boundingBox())!
     expect(box.x + box.width).toBeLessThanOrEqual(390)
+  })
+})
+
+test.describe('ordering trips', () => {
+  test.afterEach(async () => {
+    const s = JSON.parse(await readFile(SITE, 'utf8'))
+    delete s.order
+    await writeFile(SITE, JSON.stringify(s, null, 2))
+  })
+
+  const names = (page: Page) => page.locator('.order-list .order-name').allTextContents()
+  const chapters = (page: Page) => page.locator('section.chapter').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+
+  test('drag a trip into place, or move it with the keys', async ({ page, browser }) => {
+    await open(page, '/')
+    await page.getByRole('button', { name: 'order', exact: true }).click()
+    expect(await names(page)).toEqual(['alps 2026', 'korea 2025', 'lisbon 2025', 'notes 2024'])
+    await expect(page.locator('section.chapter').first()).toBeHidden()
+
+    // drag lisbon above alps
+    const grip = (await page.getByRole('button', { name: 'move lisbon 2025' }).boundingBox())!
+    const top = (await page.getByRole('button', { name: 'move alps 2026' }).boundingBox())!
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    for (let i = 1; i <= 10; i++) await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + ((top.y - grip.y) * i) / 10)
+    await page.mouse.up()
+    expect(await names(page)).toEqual(['lisbon 2025', 'alps 2026', 'korea 2025', 'notes 2024'])
+
+    // notes up one with the keyboard
+    await page.getByRole('button', { name: 'move notes 2024' }).focus()
+    await page.keyboard.press('ArrowUp')
+    expect(await names(page)).toEqual(['lisbon 2025', 'alps 2026', 'notes 2024', 'korea 2025'])
+    await expect(page.getByRole('button', { name: 'move notes 2024' })).toBeFocused()
+
+    await expect.poll(async () => JSON.parse(await readFile(SITE, 'utf8')).order).toEqual(['lisbon-2025', 'alps-2026', 'notes-2024', 'korea-2025'])
+    await page.getByRole('button', { name: 'done' }).click()
+    await expect(page.locator('.order')).toHaveCount(0)
+    await expect.poll(() => chapters(page)).toEqual(['lisbon 2025', 'alps 2026', 'notes 2024', 'korea 2025'])
+    await page.reload()
+    await ready(page)
+    expect(await chapters(page)).toEqual(['lisbon 2025', 'alps 2026', 'notes 2024', 'korea 2025'])
+
+    const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    const them = await visitor.newPage()
+    await open(them, '/')
+    expect(await chapters(them)).toEqual(['lisbon 2025', 'alps 2026'])
+    await expect(them.getByRole('button', { name: 'order', exact: true })).toHaveCount(0)
+    await visitor.close()
   })
 })

@@ -88,6 +88,8 @@ export interface Store {
   /** Removes a trip, its photos and links for good; sync never brings it back. */
   deleteTrip(slug: string): Promise<void>
   updateTrip(slug: string, patch: TripPatch): Promise<void>
+  /** Saves the front page order of trips, first to last. */
+  orderTrips(slugs: string[]): Promise<void>
   updatePhoto(slug: string, id: string, patch: PhotoPatch): Promise<void>
   updatePhotos(slug: string, ids: string[], patch: PhotoPatch): Promise<void>
   createLink(slug: string, name: string): Promise<ShareLink | null>

@@ -34,3 +34,9 @@ export function safeEqual(a: string, b: string): boolean {
 }
 
 export const byName = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
+
+/** Trips with a place in the saved order follow it; trips without one (new) come first, keeping their order. */
+export function arrange<T extends { slug: string }>(trips: T[], place: (slug: string) => number | null | undefined): T[] {
+  const at = (t: T) => place(t.slug) ?? -1
+  return [...trips].sort((a, b) => at(a) - at(b))
+}

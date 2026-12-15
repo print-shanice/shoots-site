@@ -4,7 +4,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import type { Incoming, Photo, ShareLink, Size, Store, Trip } from '../types'
 import path from 'path'
-import { newPassword, newToken, slugify, uniqueSlug } from '../util'
+import { arrange, newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
 import { contentType, extension, isJpeg, probe, renderAll } from '../images'
 import { SIZES } from '../types'
@@ -18,7 +18,7 @@ function sb() {
   return client
 }
 
-interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; downloads: boolean; year: number; made: boolean }
+interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; downloads: boolean; year: number; made: boolean; position: number | null }
 interface LinkRow { id: string; trip: string; token: string; name: string; downloads: boolean; position: number; password: string; expires_at: string }
 interface LinkPhotoRow { link: string; photo: string }
 interface PhotoRow { trip: string; id: string; width: number; height: number; place: string; hidden: boolean; position: number; version: string; blur: string }
@@ -62,7 +62,10 @@ async function load(slug?: string): Promise<Trip[]> {
     if (r.error) throw r.error
     linked = r.data as LinkPhotoRow[]
   }
-  return (trips as TripRow[]).map((t) => toTrip(t, (photos.data ?? []) as PhotoRow[], linkRows, linked)).filter((t) => t.photos.length || t.made)
+  const rows = trips as TripRow[]
+  const position = new Map(rows.map((t) => [t.slug, t.position]))
+  const all = rows.map((t) => toTrip(t, (photos.data ?? []) as PhotoRow[], linkRows, linked)).filter((t) => t.photos.length || t.made)
+  return arrange(all, (slug) => position.get(slug))
 }
 
 const yearOf = (name: string) => Math.max(0, ...(name.match(/\b(19|20)\d\d\b/g) ?? []).map(Number))
@@ -214,6 +217,11 @@ export const supabaseStore: Store = {
       const bad = results.find((r) => r.error)
       if (bad?.error) throw bad.error
     }
+  },
+  async orderTrips(slugs) {
+    const results = await Promise.all(slugs.map((slug, position) => sb().from('trips').update({ position }).eq('slug', slug)))
+    const bad = results.find((r) => r.error)
+    if (bad?.error) throw bad.error
   },
   async updatePhoto(slug, id, patch) {
     const row: Partial<PhotoRow> = {}

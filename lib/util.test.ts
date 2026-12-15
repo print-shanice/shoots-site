@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byName, newPassword, newToken, safeEqual, slugify, uniqueSlug } from './util'
+import { arrange, byName, newPassword, newToken, safeEqual, slugify, uniqueSlug } from './util'
 import { WORDS } from './words'
 
 describe('slugify', () => {
@@ -47,6 +47,21 @@ describe('safeEqual', () => {
     expect(safeEqual('secret', 'secreT')).toBe(false)
     expect(safeEqual('short', 'a much longer string')).toBe(false)
     expect(safeEqual('', '')).toBe(true)
+  })
+})
+
+describe('arrange', () => {
+  const trips = ['a', 'b', 'c', 'd'].map((slug) => ({ slug }))
+
+  it('follows the saved order, with unplaced trips first in their own order', () => {
+    const place = new Map([['a', 2], ['c', 0], ['d', 1]])
+    expect(arrange(trips, (s) => place.get(s)).map((t) => t.slug)).toEqual(['b', 'c', 'd', 'a'])
+    expect(arrange(trips, () => null).map((t) => t.slug)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('leaves the list it was given alone', () => {
+    arrange(trips, (s) => (s === 'a' ? 9 : 0))
+    expect(trips.map((t) => t.slug)).toEqual(['a', 'b', 'c', 'd'])
   })
 })
 

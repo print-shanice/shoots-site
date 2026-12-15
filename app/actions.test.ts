@@ -27,6 +27,8 @@ const store = vi.hoisted(() => ({
   addPhoto: vi.fn(),
   deletePhotos: vi.fn(),
   deleteTrip: vi.fn(),
+  listTrips: vi.fn(),
+  orderTrips: vi.fn(),
   incoming: undefined as undefined | { target: ReturnType<typeof vi.fn>; take: ReturnType<typeof vi.fn>; drop: ReturnType<typeof vi.fn> },
 }))
 
@@ -53,6 +55,7 @@ beforeEach(() => {
   store.createTrip.mockResolvedValue('new-trip')
   store.moveTrip.mockImplementation(async (slug: string) => slug)
   store.addPhoto.mockResolvedValue({ id: 'img-1' })
+  store.listTrips.mockResolvedValue(['china-2026', 'europe-2026', 'korea-2025'].map((slug) => trip({ slug })))
   store.incoming = undefined
 })
 
@@ -87,6 +90,7 @@ describe('owner check', () => {
     ['createTrip', () => actions.createTrip()],
     ['deletePhotos', () => actions.deletePhotos('alps-2026', ['a'])],
     ['deleteTrip', () => actions.deleteTrip('alps-2026')],
+    ['orderTrips', () => actions.orderTrips(['korea-2025'])],
   ]
 
   it.each(calls)('%s refuses visitors and changes nothing', async (_, call) => {
@@ -96,7 +100,7 @@ describe('owner check', () => {
     expect(store.updatePhoto).not.toHaveBeenCalled()
     expect(store.updatePhotos).not.toHaveBeenCalled()
     for (const f of [store.createLink, store.updateLink, store.setLinkPhotos, store.deleteLink]) expect(f).not.toHaveBeenCalled()
-    for (const f of [store.createTrip, store.moveTrip, store.addPhoto, store.deletePhotos, store.deleteTrip]) expect(f).not.toHaveBeenCalled()
+    for (const f of [store.createTrip, store.moveTrip, store.addPhoto, store.deletePhotos, store.deleteTrip, store.orderTrips]) expect(f).not.toHaveBeenCalled()
   })
 
   it.each(calls)('%s saves and refreshes for the owner', async (_, call) => {
@@ -234,6 +238,19 @@ describe('making and deleting', () => {
     expect(store.deleteTrip).toHaveBeenCalledWith('alps-2026')
     await actions.deleteTrip(1 as never)
     expect(store.deleteTrip).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('orderTrips', () => {
+  it('saves every trip once, unknown ones dropped and missing ones first', async () => {
+    await actions.orderTrips(['korea-2025', 'nowhere', 'china-2026', 'korea-2025'])
+    expect(store.orderTrips).toHaveBeenCalledWith(['europe-2026', 'korea-2025', 'china-2026'])
+  })
+
+  it('ignores anything but a list of slugs', async () => {
+    await actions.orderTrips('korea-2025' as never)
+    await actions.orderTrips([1] as never)
+    expect(store.orderTrips).not.toHaveBeenCalled()
   })
 })
 

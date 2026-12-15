@@ -34,7 +34,7 @@ unit tests sit next to the code they cover (`*.test.ts`). browser tests are in `
 
 when signed in, a trip page shows every photo, and switches to what everyone or a share link sees: pick photos for it (shift-click for a range) or preview it. photos can be reordered, given a place and set as the cover. in the photo view: `h` public on/off, `c` set cover, `p` edit place.
 
-trips can also be made on the site (`+ new trip`), and photos added to any trip (`add photos`, or drop jpegs onto it). new photos are hidden until picked for everyone. `select` deletes photos, and `delete trip` sits at the bottom of a trip. deleting is permanent: `npm run sync` skips deleted photos and trips, and never touches the photo folders. locally, uploads are kept in `.data/uploads/`.
+trips can also be made on the site (`+ new trip`), and photos added to any trip (`add photos`, or drop jpegs onto it). new photos are hidden until picked for everyone. `select` deletes photos, and `delete trip` sits at the bottom of a trip. `order` on the front page lists the trips to drag into place (or move with the arrow keys); a trip not yet placed goes first. deleting is permanent: `npm run sync` skips deleted photos and trips, and never touches the photo folders. locally, uploads are kept in `.data/uploads/`.
 
 ## deployment
 

@@ -15,6 +15,9 @@ create table if not exists trips (
 -- trips created on the site rather than synced from a photo folder
 alter table trips add column if not exists made boolean not null default false;
 
+-- front page order; null (a new trip) goes first
+alter table trips add column if not exists position int;
+
 -- share tokens moved to links; databases set up before that still require one here
 do $$ begin
   if exists (select 1 from information_schema.columns

@@ -6,7 +6,7 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import type { LinkPatch, Photo, PhotoPatch, ShareLink, Size, Store, Trip, TripPatch, Visibility } from '../types'
 import { SCREEN_SIZES } from '../types'
-import { byName, newPassword, newToken, slugify, uniqueSlug } from '../util'
+import { arrange, byName, newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
 import { extension, isJpeg, probe, renderAll } from '../images'
 
@@ -31,6 +31,7 @@ interface TripState {
 }
 interface State {
   trips: Record<string, TripState>
+  order?: string[] // trip slugs, front page order
   // deleted on the site: never shown again, though the folders keep their files
   deleted?: { trips: string[]; photos: Record<string, string[]> }
 }
@@ -148,7 +149,8 @@ async function scan(): Promise<Scan> {
       seen = await stamp()
     }
     trips.sort((a, b) => year(b.folder) - year(a.folder) || byName(a.folder, b.folder))
-    last = { trips: trips.map(({ folder: _, ...t }) => t), files: paths, at: Date.now(), stamp: seen }
+    const rank = new Map((state.order ?? []).map((slug, i) => [slug, i]))
+    last = { trips: arrange(trips, (slug) => rank.get(slug)).map(({ folder: _, ...t }) => t), files: paths, at: Date.now(), stamp: seen }
     return last
   })
 }
@@ -235,6 +237,7 @@ export const localStore: Store = {
       if (next !== slug) {
         s.trips[next] = t
         delete s.trips[slug]
+        if (s.order) s.order = s.order.map((x) => (x === slug ? next : x))
       }
       return next
     })
@@ -296,6 +299,7 @@ export const localStore: Store = {
       }
       if (s.deleted) delete s.deleted.photos[slug]
       delete s.trips[slug]
+      if (s.order) s.order = s.order.filter((x) => x !== slug)
       return true
     })
     if (known) await fs.rm(/*turbopackIgnore: true*/ path.join(UPLOADS, slug), { recursive: true, force: true })
@@ -313,6 +317,11 @@ export const localStore: Store = {
       if (patch.visibility) t.visibility = patch.visibility
       if (patch.downloads !== undefined) t.downloads = patch.downloads
       if (patch.order) t.order = patch.order
+    })
+  },
+  async orderTrips(slugs) {
+    await mutate((s) => {
+      s.order = [...new Set(slugs.filter((slug) => s.trips[slug]))]
     })
   },
   async updatePhoto(slug, id, patch: PhotoPatch) {

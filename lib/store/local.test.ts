@@ -268,6 +268,33 @@ describe('share links', () => {
   })
 })
 
+describe('trip order', () => {
+  const slugs = async (s = localStore) => (await s.listTrips()).map((t) => t.slug)
+
+  it('follows the saved order, and a reload keeps it', async () => {
+    await localStore.orderTrips(['lisbon-2025', 'alps-2026', 'berlin-2025', 'nowhere'])
+    expect(await slugs()).toEqual(['lisbon-2025', 'alps-2026', 'berlin-2025'])
+    expect(JSON.parse(await readFile(data, 'utf8')).order).toEqual(['lisbon-2025', 'alps-2026', 'berlin-2025'])
+    vi.resetModules()
+    expect(await slugs((await import('./local')).localStore)).toEqual(['lisbon-2025', 'alps-2026', 'berlin-2025'])
+  })
+
+  it('puts a new trip first, and keeps its place when it moves to its name', async () => {
+    await localStore.orderTrips(['lisbon-2025', 'alps-2026', 'berlin-2025'])
+    const slug = await localStore.createTrip('new trip')
+    expect(await slugs()).toEqual([slug, 'lisbon-2025', 'alps-2026', 'berlin-2025'])
+    await localStore.orderTrips(['lisbon-2025', slug, 'alps-2026', 'berlin-2025'])
+    expect(await localStore.moveTrip(slug, 'japan 2027')).toBe('japan-2027')
+    expect(await slugs()).toEqual(['lisbon-2025', 'japan-2027', 'alps-2026', 'berlin-2025'])
+  })
+
+  it('drops a deleted trip from the order', async () => {
+    await localStore.orderTrips(['lisbon-2025', 'berlin-2025', 'alps-2026'])
+    await localStore.deleteTrip('berlin-2025')
+    expect(JSON.parse(await readFile(data, 'utf8')).order).toEqual(['lisbon-2025', 'alps-2026'])
+  })
+})
+
 describe('trips made on the site', () => {
   it('starts empty and private, and is listed', async () => {
     const slug = await localStore.createTrip('new trip')
