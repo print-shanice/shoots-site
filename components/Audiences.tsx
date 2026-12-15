@@ -149,6 +149,12 @@ export default function Audiences({
     setSelected(next)
     setAsk(null)
   }
+  const allSelected = photos.length > 0 && photos.every((p) => selected.has(p.id))
+  const selectAll = () => {
+    anchor.current = null
+    setSelected(allSelected ? NONE : new Set(photos.map((p) => p.id)))
+    setAsk(null)
+  }
   const removeSelected = () => {
     const ids = [...selected]
     setGone((g) => new Set([...g, ...ids]))
@@ -290,6 +296,7 @@ export default function Audiences({
               ) : (
                 <>
                   <span className="grey">{selected.size} chosen</span>
+                  <button type="button" className="text-btn" onClick={selectAll}>{allSelected ? 'clear' : 'select all'}</button>
                   {selected.size > 0 && <button type="button" className="text-btn" onClick={() => setAsk('photos')}>delete {selected.size}</button>}
                   <button type="button" className="text-btn" onClick={stopSelecting}>done</button>
                 </>

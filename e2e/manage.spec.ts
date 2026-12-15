@@ -97,6 +97,12 @@ test('select photos to delete them, then delete the trip', async ({ page }) => {
   await expect(page.locator('.pending .tile')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'select', exact: true }).click()
+  await page.getByRole('button', { name: 'select all' }).click()
+  await expect(page.getByText('3 chosen')).toBeVisible()
+  await expect(page.locator('.rows .tile-btn[aria-pressed=true]')).toHaveCount(3)
+  await page.getByRole('button', { name: 'clear' }).click()
+  await expect(page.getByText('0 chosen')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'delete 3' })).toHaveCount(0)
   const tiles = page.locator('.rows .tile-btn')
   await tiles.nth(0).click()
   await tiles.nth(2).click()
