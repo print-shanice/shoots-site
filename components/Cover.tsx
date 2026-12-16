@@ -95,22 +95,32 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
     let raf = 0
     let target = 0
     // a new step in the other direction turns a glide around
+    // The page's own scrolling is off while a glide runs, so momentum the browser won't let us cancel (a
+    // trackpad flick or a swipe that began as a normal scroll) can't pull against it; scrollTo still works.
+    const lock = (on: boolean) => { root.style.overflow = on ? 'hidden' : '' }
     const glideTo = (y: number, turn = false) => {
       if (gliding && !(turn && y !== target)) return
       cancelAnimationFrame(raf)
       gliding = false
       const from = window.scrollY
       const dist = y - from
-      if (!dist) return
-      if (still || Math.abs(dist) < 2) return window.scrollTo(0, y)
+      if (!dist) return lock(false)
+      if (still || Math.abs(dist) < 2) {
+        lock(false)
+        return window.scrollTo(0, y)
+      }
       gliding = true
       target = y
+      lock(true)
       const t0 = performance.now()
       const step = (now: number) => {
         const t = Math.min(1, (now - t0) / GLIDE_MS)
         window.scrollTo(0, from + dist * glideCurve(t))
         if (t < 1) raf = requestAnimationFrame(step)
-        else gliding = false
+        else {
+          gliding = false
+          lock(false)
+        }
       }
       raf = requestAnimationFrame(step)
     }
@@ -167,11 +177,11 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
         return
       }
       if (y > end + 1) {
-        // coming up through the trips: stop at their top first
+        // coming up through the trips and past their top: carry on to the photo
         if (dy < 0 && y + dy < end) {
-          e.preventDefault()
-          window.scrollTo(0, end)
+          if (e.cancelable) e.preventDefault()
           g.done = true
+          glideTo(0)
         }
         return
       }
@@ -229,6 +239,11 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
           const to = towards(touch.dy > 0)
           if (to !== null) glideTo(to)
         }
+      } else if (touch && !gliding && Math.abs(touch.dy) > 10) {
+        // a swipe the browser scrolled that was let go over the photo: glide on the way it was going
+        const y = window.scrollY
+        const end = land()
+        if (y > 0 && y < end - 1) glideTo(touch.dy > 0 ? end : 0)
       }
       touch = null
     }
@@ -240,8 +255,11 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
     let goingUp = false
     const onScroll = () => {
       frame()
-      if (window.scrollY !== lastY) goingUp = window.scrollY < lastY
-      lastY = window.scrollY
+      const y = window.scrollY
+      // momentum from the trips (a fling, page up) running up past their top: glide on to the photo
+      if (!gliding && !touch && !busy() && y < lastY && lastY >= land() - 1 && y < land() - 1) glideTo(0)
+      if (y !== lastY) goingUp = y < lastY
+      lastY = y
       clearTimeout(settle)
       settle = window.setTimeout(() => {
         const y = window.scrollY
@@ -282,6 +300,7 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
     return () => {
       window.removeEventListener(READY_EVENT, enter)
       cancelAnimationFrame(raf)
+      lock(false)
       clearTimeout(settle)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', measure)

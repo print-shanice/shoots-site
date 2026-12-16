@@ -46,7 +46,7 @@ test('one small scroll glides to the trips, and one back up returns to the photo
   await expect(page.locator('.mast')).not.toHaveClass(/landed/)
 })
 
-test('a trackpad flick moves one step, and a long flick up stops at the top of the trips', async ({ page }) => {
+test('a trackpad flick moves one step, and a long flick up through the trips carries on to the photo', async ({ page }) => {
   await open(page, '/')
   await page.mouse.move(600, 300)
   const flick = async (dy: number, n = 30) => {
@@ -61,8 +61,17 @@ test('a trackpad flick moves one step, and a long flick up stops at the top of t
   await page.waitForTimeout(300)
   await page.evaluate((top) => window.scrollTo(0, top + 300), end)
   await page.waitForTimeout(300)
+  expect(await y(page)).toBeGreaterThan(end)
+  await page.evaluate(() => {
+    const w = window as Window & { ys?: number[] }
+    w.ys = []
+    window.addEventListener('scroll', () => w.ys!.push(window.scrollY))
+  })
   await flick(-60, 40)
-  await rests(page, 'trips')
+  await rests(page, 'cover')
+  // one smooth way up: never stopping at the trips' top and jumping, never pulled back down
+  const ys = await page.evaluate(() => (window as Window & { ys?: number[] }).ys!)
+  expect(ys.every((v, i) => i === 0 || v <= ys[i - 1] + 1)).toBe(true)
 })
 
 test('a sideways swipe at the top of the trips is left to the strip, even if it starts slightly upwards', async ({ page }) => {
