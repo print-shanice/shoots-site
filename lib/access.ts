@@ -80,3 +80,21 @@ export function photoProps(trip: Trip, p: Photo, base: string, token?: string): 
     place: p.place,
   }
 }
+
+export interface CoverProps { src: string; srcSet: string; width: number; height: number; href: string; text: string }
+
+/** The front page's opening photo, `<trip slug>/<photo id>`: only a public photo of a public trip. */
+export function coverFor(trips: Trip[], ref: string): CoverProps | undefined {
+  const [slug, id] = ref.split('/')
+  const trip = trips.find((t) => t.slug === slug && t.visibility === 'public')
+  const p = trip?.photos.find((x) => x.id === id && !x.hidden)
+  if (!trip || !p) return undefined
+  return {
+    src: mediaSrc(trip, p, '2048'),
+    srcSet: srcSet(trip, p),
+    width: p.width,
+    height: p.height,
+    href: tripBase(trip),
+    text: [p.place, trip.name].filter(Boolean).join(' · '),
+  }
+}

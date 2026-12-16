@@ -41,7 +41,7 @@ h1, h2, p, figure { margin: 0; font-weight: 400; }
 ::selection { background: var(--lilac); }
 
 /* slightly heavier Linden Hill */
-.serif, .mast h1, .chapter-name, .order-name, .trip-title h1, .contact h1, .narrow h1, .wordmark {
+.serif, .mast h1, .held-name, .chapter-name, .order-name, .trip-title h1, .contact h1, .narrow h1, .wordmark {
   font-family: var(--serif); font-weight: 400; -webkit-text-stroke: .35px currentColor;
 }
 .grey { color: var(--grey); }
@@ -66,6 +66,36 @@ h1, h2, p, figure { margin: 0; font-weight: 400; }
 .topnav-end { display: flex; gap: 28px; align-items: center; }
 .wordmark { font-size: 24px; line-height: 1; }
 .topnav a.wordmark, .topnav a.wordmark:hover { color: var(--ink); text-decoration-color: transparent; }
+
+/* front page cover: the photo stays still, edge to edge, while the page (.cover-sheet) slides up over it.
+   The held name sits on the photo, white above the page's edge and ink below it, until the masthead takes it over. */
+.page.has-cover { padding: 0; }
+.cover { position: sticky; top: 0; z-index: 0; flex: none; height: 100vh; height: 100svh; overflow: hidden; }
+.cover .frame { position: absolute; inset: 0; }
+.cover .frame img { object-position: var(--focus); filter: brightness(calc(1 - var(--covered, 0) * .35)); }
+.cover-place { position: absolute; right: var(--pad); bottom: 40px; font-size: 13px; color: #fff; }
+.cover-place:hover { color: #fff; }
+.cover-place span { transition: opacity 1.2s var(--ease) .6s; }
+.hydrated .cover-place:not(.in) span { opacity: 0; transition: none; }
+.held { display: none; position: fixed; z-index: 5; left: var(--pad); bottom: 30px; pointer-events: none; }
+.hydrated .held { display: block; }
+.held.gone { visibility: hidden; }
+.held-name { font-size: var(--mast-size); line-height: .86; letter-spacing: -1px; white-space: nowrap; }
+.held-name + .held-name { position: absolute; inset: 0; }
+.held-name.light { color: #fff; }
+.held-name.dark { color: var(--ink); }
+.held-name span { display: inline-block; transition: transform 1s var(--ease), opacity .8s var(--ease); transition-delay: calc(var(--i) * 55ms + 80ms); }
+.hydrated .held-in:not(.in) .held-name span { opacity: 0; transform: translateY(.35em); transition: none; }
+.cover-sheet { position: relative; z-index: 1; background: #fff; padding: calc(26px + var(--top-clear)) var(--pad) 88px; }
+/* the masthead's name is the held one, already in place; its rule draws in and the nav fades in once it lands */
+.hydrated .has-cover .mast:not(.in) h1 span { opacity: 1; transform: none; }
+.has-cover .mast { position: relative; border-bottom-color: transparent; }
+.has-cover .mast::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--ink); }
+.hydrated .has-cover .mast::after { transform: scaleX(0); transform-origin: left; transition: transform .8s var(--glide); }
+.hydrated .has-cover .mast .nav { opacity: 0; transition: opacity .5s var(--ease); }
+.hydrated .has-cover .mast:not(.landed) h1 { visibility: hidden; }
+.hydrated .has-cover .mast.landed::after { transform: none; }
+.hydrated .has-cover .mast.landed .nav { opacity: 1; transition-delay: .3s; }
 
 /* photo frame: loader background until the image loads, then the image fades in */
 .frame { display: block; position: relative; overflow: hidden; background: #f7f6f8 url(/loading.webp) center / auto min(44px, 40%) no-repeat; }
@@ -98,13 +128,13 @@ html.curtained { overflow: hidden; }
 .chapter-title:hover .see-trip svg, .see-trip:focus-visible svg { transform: translateX(3px); }
 
 /* hover underline for small text links */
-.see-trip, .nav a, .topnav a, .text-btn, .contact-value { text-decoration-line: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.see-trip, .nav a, .topnav a, .contact-value { transition: color .2s ease, text-decoration-color .25s ease; }
+.see-trip, .nav a, .topnav a, .text-btn, .contact-value, .cover-place { text-decoration-line: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.see-trip, .nav a, .topnav a, .contact-value, .cover-place { transition: color .2s ease, text-decoration-color .25s ease; }
 .text-btn { transition: color .2s ease, opacity .2s ease, text-decoration-color .25s ease; }
 @media (hover: hover) {
-  .chapter-title:hover .see-trip, .nav a:hover, .topnav a:hover, .text-btn:not(:disabled):hover, .contact-list a:hover .contact-value { text-decoration-color: currentColor; }
+  .chapter-title:hover .see-trip, .cover-place:hover, .nav a:hover, .topnav a:hover, .text-btn:not(:disabled):hover, .contact-list a:hover .contact-value { text-decoration-color: currentColor; }
 }
-.see-trip:focus-visible, .nav a:focus-visible, .topnav a:focus-visible, .text-btn:focus-visible, .contact-list a:focus-visible .contact-value { text-decoration-color: currentColor; }
+.see-trip:focus-visible, .cover-place:focus-visible, .nav a:focus-visible, .topnav a:focus-visible, .text-btn:focus-visible, .contact-list a:focus-visible .contact-value { text-decoration-color: currentColor; }
 .status { display: inline-flex; align-items: center; gap: 8px; color: var(--grey); }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .dot.public { background: var(--ink); }
@@ -386,6 +416,10 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
     --strip-h: clamp(150px, min(calc((100svh - var(--above) - 16px) / 2 - var(--chrome)), calc((100vw - var(--pad)) * .58)), 320px);
   }
   .page { padding-top: calc(16px + var(--top-clear)); }
+  .cover-sheet { padding-top: calc(16px + var(--top-clear)); }
+  .cover .frame img { object-position: var(--phone-focus); }
+  .held { bottom: 24px; }
+  .cover-place { right: auto; left: var(--pad); bottom: calc(24px + var(--mast-size) * .86 + 10px); }
   .chapter { gap: 10px; padding-bottom: 4px; }
   .scrub { height: 12px; }
   /* strips run edge to edge and settle on a whole photo */
@@ -399,7 +433,7 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hydrated [data-reveal]:not(.in), .hydrated .mast:not(.in) h1 span, .hydrated .strip-wrap:not(.in) .strip > a > .frame, .hydrated .strip-wrap:not(.in) .scrub { opacity: 1 !important; transform: none !important; }
+  .hydrated [data-reveal]:not(.in), .hydrated .mast:not(.in) h1 span, .hydrated .held-in:not(.in) .held-name span, .hydrated .cover-place:not(.in) span, .hydrated .strip-wrap:not(.in) .strip > a > .frame, .hydrated .strip-wrap:not(.in) .scrub { opacity: 1 !important; transform: none !important; }
   *, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition: none !important; }
   html:not(.hydrated) .curtain { animation: curtain-safety 0s 10s forwards !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }

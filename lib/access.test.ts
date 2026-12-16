@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canDownload, canSee, downloadHref, linkFor, mediaSrc, photoProps, shownPhotos, songFor, srcSet, tripBase } from './access'
+import { canDownload, canSee, coverFor, downloadHref, linkFor, mediaSrc, photoProps, shownPhotos, songFor, srcSet, tripBase } from './access'
 import { link, photo, song, trip } from '@/test/fixtures'
 
 describe('canSee', () => {
@@ -113,5 +113,22 @@ describe('songFor', () => {
     expect(songFor(t, { owner: false })).toBeUndefined()
     expect(songFor(t, { owner: false, token: 'wrong' })).toBeUndefined()
     expect(songFor(trip(), { owner: true })).toBeUndefined()
+  })
+})
+
+describe('coverFor', () => {
+  it('gives a public photo of a public trip, with its place and the trip name', () => {
+    const t = trip({ photos: [photo('a', { place: 'zermatt' }), photo('c')] })
+    expect(coverFor([t], 'alps-2026/a')).toEqual({
+      src: '/media/alps-2026/a/2048?v=v1', srcSet: srcSet(t, t.photos[0]), width: 3000, height: 2000, href: '/trip/alps-2026', text: 'zermatt · alps 2026',
+    })
+    expect(coverFor([t], 'alps-2026/c')?.text).toBe('alps 2026')
+  })
+  it('never gives a hidden photo, a private trip or a missing one', () => {
+    expect(coverFor([trip()], 'alps-2026/b')).toBeUndefined()
+    expect(coverFor([trip({ visibility: 'private' })], 'alps-2026/a')).toBeUndefined()
+    expect(coverFor([trip()], 'alps-2026/zz')).toBeUndefined()
+    expect(coverFor([trip()], 'lisbon-2025/a')).toBeUndefined()
+    expect(coverFor([trip()], '')).toBeUndefined()
   })
 })

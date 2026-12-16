@@ -3,15 +3,19 @@ import Strip from '@/components/Strip'
 import ChapterTitle from '@/components/ChapterTitle'
 import { OrderProvider, OrderView } from '@/components/TripOrder'
 import { PageMark } from '@/components/Curtain'
+import Cover from '@/components/Cover'
 import { isOwner } from '@/lib/auth'
-import { photoProps, tripBase } from '@/lib/access'
+import { coverFor, photoProps, tripBase } from '@/lib/access'
 import { store } from '@/lib/store'
+import { site } from '@/site.config'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Home() {
   const owner = await isOwner()
-  const trips = (await store.listTrips())
+  const all = await store.listTrips()
+  const cover = coverFor(all, process.env.SHOOTS_COVER ?? site.cover.photo)
+  const trips = all
     .filter((t) => owner || t.visibility === 'public')
     // signed in, a trip with no public photos (shared by link only) still shows, with all its photos
     .map((trip) => {
@@ -25,37 +29,46 @@ export default async function Home() {
     ? trips.map(({ trip }) => ({ slug: trip.slug, name: trip.name, visibility: trip.visibility, places: trip.places }))
     : null
 
+  const content = (
+    <OrderProvider>
+      <Masthead owner={owner} order={!!order} />
+      <main>
+        <OrderView trips={order}>
+          {trips.map(({ trip, photos }, i) => {
+            const base = tripBase(trip)
+            return (
+              <section className="chapter" key={trip.slug} aria-label={trip.name}>
+                <div className="chapter-head" data-reveal>
+                  <ChapterTitle href={base} name={trip.name} />
+                  <span className="status">
+                    {owner && trip.visibility !== 'public' && (
+                      <>
+                        <span className={`dot ${trip.visibility}`} aria-hidden="true" />
+                        {trip.visibility}
+                        {trip.places && <span aria-hidden="true">·</span>}
+                      </>
+                    )}
+                    {trip.places}
+                  </span>
+                </div>
+                {photos.length > 0 && <Strip id={trip.slug} name={trip.name} first={i === trips.findIndex((t) => t.photos.length)} photos={photos.map((p) => ({ ...photoProps(trip, p, base), href: `${base}/${p.id}?from=home` }))} />}
+              </section>
+            )
+          })}
+        </OrderView>
+      </main>
+    </OrderProvider>
+  )
+
   return (
-    <div className="page">
+    <div className={cover ? 'page has-cover' : 'page'}>
       <PageMark />
-      <OrderProvider>
-        <Masthead owner={owner} order={!!order} />
-        <main>
-          <OrderView trips={order}>
-            {trips.map(({ trip, photos }, i) => {
-              const base = tripBase(trip)
-              return (
-                <section className="chapter" key={trip.slug} aria-label={trip.name}>
-                  <div className="chapter-head" data-reveal>
-                    <ChapterTitle href={base} name={trip.name} />
-                    <span className="status">
-                      {owner && trip.visibility !== 'public' && (
-                        <>
-                          <span className={`dot ${trip.visibility}`} aria-hidden="true" />
-                          {trip.visibility}
-                          {trip.places && <span aria-hidden="true">·</span>}
-                        </>
-                      )}
-                      {trip.places}
-                    </span>
-                  </div>
-                  {photos.length > 0 && <Strip id={trip.slug} name={trip.name} first={i === trips.findIndex((t) => t.photos.length)} photos={photos.map((p) => ({ ...photoProps(trip, p, base), href: `${base}/${p.id}?from=home` }))} />}
-                </section>
-              )
-            })}
-          </OrderView>
-        </main>
-      </OrderProvider>
+      {cover ? (
+        <>
+          <Cover {...cover} focus={site.cover.focus} phoneFocus={site.cover.phoneFocus} />
+          <div className="cover-sheet">{content}</div>
+        </>
+      ) : content}
     </div>
   )
 }

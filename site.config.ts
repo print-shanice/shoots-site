@@ -7,4 +7,7 @@ export const site = {
     { label: 'linkedin', value: 'shanice lai', href: 'http://www.linkedin.com/in/shanice-lai-239224304' },
     { label: 'github', value: 'print-shanice', href: 'https://github.com/print-shanice' },
   ],
+  // Front page opening photo, '<trip slug>/<photo id>'. Shown only while that photo is public; '' for none.
+  // focus: the point kept in view as the photo is cropped to the screen (object-position).
+  cover: { photo: 'europe-2026/dsc7467', focus: '54% 68%', phoneFocus: '41% 50%' },
 }
