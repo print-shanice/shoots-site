@@ -8,6 +8,7 @@ import { READY_EVENT } from './Curtain'
 const DRIFT = 0.6 // the held name rises at this fraction of the scroll while the page's edge passes through it
 const GLIDE_MS = 1300
 const GESTURE_GAP = 140 // ms between wheel events that still belong to one gesture
+const NEAR = 48 // px off a resting point that settles back to it
 
 /** cubic-bezier(x1, y1, x2, y2) as a function of progress, solved with Newton's method. */
 function bezier(x1: number, y1: number, x2: number, y2: number) {
@@ -92,12 +93,18 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
 
     let gliding = false
     let raf = 0
-    const glideTo = (y: number) => {
+    let target = 0
+    // a new step in the other direction turns a glide around
+    const glideTo = (y: number, turn = false) => {
+      if (gliding && !(turn && y !== target)) return
+      cancelAnimationFrame(raf)
+      gliding = false
       const from = window.scrollY
       const dist = y - from
-      if (gliding || !dist) return
+      if (!dist) return
       if (still || Math.abs(dist) < 2) return window.scrollTo(0, y)
       gliding = true
+      target = y
       const t0 = performance.now()
       const step = (now: number) => {
         const t = Math.min(1, (now - t0) / GLIDE_MS)
@@ -116,32 +123,63 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
       return null
     }
 
-    // one wheel gesture (trackpad momentum included) moves at most one step
-    let gesture = 0
-    let lastWheel = 0
-    let spent = -1
+    // One wheel gesture, trackpad momentum included, moves at most one step. A gesture is sideways (a strip's)
+    // or vertical only once its deltas say so clearly; until then vertical deltas over the cover are held back.
+    // Browsers only let the first event of a gesture cancel the rest, so it is held rather than let through.
+    type Gesture = { last: number; abs: number; peak: number; sx: number; sy: number; axis: 'x' | 'y' | null; done: boolean }
+    const fresh = (): Gesture => ({ last: 0, abs: 0, peak: 0, sx: 0, sy: 0, axis: null, done: false })
+    let g = fresh()
     const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1
+      const dx = e.deltaX * k
+      const dy = e.deltaY * k
+      const abs = Math.abs(dy)
       const now = performance.now()
-      if (now - lastWheel > GESTURE_GAP) gesture++
-      lastWheel = now
-      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return
-      if (gliding || busy()) return e.preventDefault()
+      // a new gesture: after a pause, a turn, or deltas growing again once they had died down (momentum only shrinks)
+      const turned = abs > 2 && Math.sign(dy) !== Math.sign(g.sy) && Math.abs(g.sy) > 2
+      const again = g.abs < g.peak * 0.6 && abs > g.abs * 1.5 + 2
+      if (now - g.last > GESTURE_GAP || turned || again) g = fresh()
+      g.last = now
+      g.abs = abs
+      g.peak = Math.max(g.peak, abs)
+      g.sx += dx
+      g.sy += dy
+      if (!g.axis) {
+        if (Math.abs(g.sx) > Math.abs(g.sy)) g.axis = 'x'
+        else if (Math.abs(g.sy) >= 8 && Math.abs(g.sy) >= 2 * Math.abs(g.sx)) g.axis = 'y'
+      }
+      if (g.axis === 'x') return
+      if (busy()) return e.preventDefault()
       const y = window.scrollY
       const end = land()
-      const down = e.deltaY > 0
-      if (spent === gesture && y <= end + 1) return e.preventDefault()
-      // coming up through the trips: stop at their top first
-      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
-      if (!down && y > end + 1 && y + dy < end) {
+      const down = g.sy > 0
+      if (gliding) {
         e.preventDefault()
-        window.scrollTo(0, end)
-        spent = gesture
+        if (g.axis === 'y' && !g.done) {
+          g.done = true
+          glideTo(down ? end : 0, true)
+        }
+        return
+      }
+      if (g.done) {
+        if (y <= end + 1) e.preventDefault()
+        return
+      }
+      if (y > end + 1) {
+        // coming up through the trips: stop at their top first
+        if (dy < 0 && y + dy < end) {
+          e.preventDefault()
+          window.scrollTo(0, end)
+          g.done = true
+        }
         return
       }
       const to = towards(down)
       if (to === null) return
       e.preventDefault()
-      spent = gesture
+      if (g.axis !== 'y') return
+      g.done = true
       glideTo(to)
     }
 
@@ -150,15 +188,20 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
       const down = e.key === 'ArrowDown' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)
       const up = e.key === 'ArrowUp' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)
       if (!down && !up) return
-      if (gliding || busy()) return e.preventDefault()
+      if (busy()) return e.preventDefault()
+      if (gliding) {
+        e.preventDefault()
+        return glideTo(down ? land() : 0, true)
+      }
       const to = towards(down)
       if (to === null) return
       e.preventDefault()
       glideTo(to)
     }
 
-    // a swipe is taken over only if its first move can still be cancelled; otherwise it scrolls natively
-    // and the settle below finishes it once its momentum has run out
+    // A swipe is decided once it has moved 10 px: clearly vertical ones over the cover are taken over, anything
+    // else (a strip, a diagonal start) is left to the browser. A swipe that is already scrolling natively can't
+    // be cancelled; the settle below finishes it once its momentum has run out.
     let touch: { x: number; y: number; dy: number; decided: boolean; owned: boolean } | null = null
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0]
@@ -172,22 +215,26 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
       const dx = touch.x - t.clientX
       touch.dy = touch.y - t.clientY
       if (!touch.decided) {
-        if (Math.abs(dx) + Math.abs(touch.dy) < 3) return
+        if (Math.abs(dx) + Math.abs(touch.dy) < 10) return
         touch.decided = true
-        // sideways belongs to a strip
-        touch.owned = Math.abs(touch.dy) > Math.abs(dx) && e.cancelable && !busy() && (gliding || towards(touch.dy > 0) !== null)
+        const vertical = Math.abs(touch.dy) > 1.5 * Math.abs(dx)
+        touch.owned = vertical && e.cancelable && !busy() && (gliding || towards(touch.dy > 0) !== null)
       }
       if (touch.owned && e.cancelable) e.preventDefault()
     }
     const onTouchEnd = () => {
-      if (touch?.owned && Math.abs(touch.dy) > 8) {
-        const to = towards(touch.dy > 0)
-        if (to !== null) glideTo(to)
+      if (touch?.owned && Math.abs(touch.dy) > 10) {
+        if (gliding) glideTo(touch.dy > 0 ? land() : 0, true)
+        else {
+          const to = towards(touch.dy > 0)
+          if (to !== null) glideTo(to)
+        }
       }
       touch = null
     }
 
-    // anything else that stops between the two (the scrollbar, a fling, a resize) carries on the way it was going
+    // anything else that stops between the two (the scrollbar, a fling, a resize) settles: back to the nearer end
+    // when it has barely moved off it, otherwise on the way it was going
     let settle = 0
     let lastY = window.scrollY
     let goingUp = false
@@ -200,8 +247,7 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
         const y = window.scrollY
         const end = land()
         if (gliding || touch || busy() || y <= 0 || y >= end) return
-        // a pixel or two off (a restored position, rounding) closes up; further carries on the way it was going
-        glideTo(end - y < 2 ? end : goingUp ? 0 : end)
+        glideTo(end - y < NEAR ? end : y < NEAR ? 0 : goingUp ? 0 : end)
       }, 160)
     }
 
