@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { canDownload, canSee, downloadHref, linkFor, mediaSrc, photoProps, shownPhotos, srcSet, tripBase } from './access'
-import { link, photo, trip } from '@/test/fixtures'
+import { canDownload, canSee, downloadHref, linkFor, mediaSrc, photoProps, shownPhotos, songFor, srcSet, tripBase } from './access'
+import { link, photo, song, trip } from '@/test/fixtures'
 
 describe('canSee', () => {
   const cases = [
@@ -102,5 +102,16 @@ describe('urls', () => {
       place: 'gornergrat',
     })
     expect(photoProps(t, p, '/t/tok123', 'tok123').src).toBe('/media/alps-2026/a/1280?v=abc&k=tok123')
+  })
+})
+
+describe('songFor', () => {
+  const t = trip({ song: song() })
+  it('is for the owner and share links, never a public visitor', () => {
+    expect(songFor(t, { owner: true })).toEqual({ src: '/song/alps-2026?v=s1', seconds: 200, start: 30 })
+    expect(songFor(t, { owner: false, token: 'tok123' })).toEqual({ src: '/song/alps-2026?v=s1&k=tok123', seconds: 200, start: 30 })
+    expect(songFor(t, { owner: false })).toBeUndefined()
+    expect(songFor(t, { owner: false, token: 'wrong' })).toBeUndefined()
+    expect(songFor(trip(), { owner: true })).toBeUndefined()
   })
 })

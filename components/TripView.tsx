@@ -3,10 +3,9 @@ import Rows from './Rows'
 import Audiences from './Audiences'
 import { PageMark } from './Curtain'
 import DownloadAll from './DownloadAll'
-import PlacesInput from './PlacesInput'
-import TripName from './TripName'
+import OwnerTitle from './OwnerTitle'
 import Play from './Slideshow'
-import { canDownload, downloadHref, photoProps, shownPhotos, tripBase } from '@/lib/access'
+import { canDownload, downloadHref, photoProps, shownPhotos, songFor, tripBase } from '@/lib/access'
 import type { Trip } from '@/lib/types'
 
 /** Trip page, rendered at /trip/<slug> and at /t/<token> for share links. */
@@ -20,15 +19,7 @@ export default function TripView({ trip, owner: signedIn, token }: { trip: Trip;
     ? photos.filter((p) => token || !p.hidden).map((p) => ({ href: downloadHref(trip, p, token), name: `${p.id.startsWith(trip.slug) ? p.id : `${trip.slug}-${p.id}`}.jpg` }))
     : []
   const props = photos.map((p) => photoProps(trip, p, base, token))
-  const title = (
-    <div className="trip-title">
-      <div className="trip-name">
-        {owner ? <TripName slug={trip.slug} name={trip.name} /> : <h1>{trip.name}</h1>}
-        <Play name={trip.name} photos={props} />
-      </div>
-      {owner ? <PlacesInput slug={trip.slug} places={trip.places} /> : trip.places && <p className="grey">{trip.places}</p>}
-    </div>
-  )
+  const song = songFor(trip, { owner, token })
   return (
     <div className="page">
       <PageMark />
@@ -40,10 +31,18 @@ export default function TripView({ trip, owner: signedIn, token }: { trip: Trip;
         </span>
       </nav>
       {owner ? (
-        <Audiences slug={trip.slug} name={trip.name} title={title} photos={props} visibility={trip.visibility} downloads={trip.downloads} links={trip.links} />
+        <Audiences slug={trip.slug} name={trip.name} title={<OwnerTitle slug={trip.slug} name={trip.name} places={trip.places} photos={props} song={song} songName={trip.song?.name} />} photos={props} visibility={trip.visibility} downloads={trip.downloads} links={trip.links} />
       ) : (
         <>
-          <header className="trip-head" data-reveal>{title}</header>
+          <header className="trip-head" data-reveal>
+            <div className="trip-title">
+              <div className="trip-name">
+                <h1>{trip.name}</h1>
+                <Play name={trip.name} photos={props} song={song} />
+              </div>
+              {trip.places && <p className="grey">{trip.places}</p>}
+            </div>
+          </header>
           <Rows slug={trip.slug} photos={props} />
         </>
       )}

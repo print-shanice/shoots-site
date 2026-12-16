@@ -1,14 +1,17 @@
 // Supabase store, used when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set.
 // The service role key is server-only (never NEXT_PUBLIC_). Images live in the private "photos"
-// bucket at <trip>/<id>/<version>/<size>.<ext> and are streamed after an access check.
+// bucket at <trip>/<id>/<version>/<size>.<ext>, songs at <trip>/_song/<version>.<ext>; both are
+// streamed after an access check.
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
-import type { Incoming, Photo, ShareLink, Size, Store, Trip } from '../types'
+import type { Incoming, Photo, ShareLink, Size, Song, Store, Trip } from '../types'
 import path from 'path'
-import { arrange, newPassword, newToken, slugify, uniqueSlug } from '../util'
+import { arrange, contentVersion, newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
 import { contentType, extension, isJpeg, probe, renderAll } from '../images'
 import { SIZES } from '../types'
-import { createHash, randomUUID } from 'crypto'
+import { clampStart, songExtension } from '../song'
+import { newSong } from './song'
+import { randomUUID } from 'crypto'
 
 let client: SupabaseClient | null = null
 function sb() {
@@ -18,7 +21,7 @@ function sb() {
   return client
 }
 
-interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; downloads: boolean; year: number; made: boolean; position: number | null }
+interface TripRow { slug: string; name: string; places: string; visibility: Trip['visibility']; downloads: boolean; year: number; made: boolean; position: number | null; song?: Song | null }
 interface LinkRow { id: string; trip: string; token: string; name: string; downloads: boolean; position: number; password: string; expires_at: string }
 interface LinkPhotoRow { link: string; photo: string }
 interface PhotoRow { trip: string; id: string; width: number; height: number; place: string; hidden: boolean; position: number; version: string; blur: string }
@@ -39,6 +42,7 @@ function toTrip(t: TripRow, rows: PhotoRow[], links: LinkRow[], linked: LinkPhot
   return {
     slug: t.slug, name: t.name, places: t.places ?? '', visibility: t.visibility, downloads: t.downloads, photos, links: own.map(toLink),
     ...(t.made && { made: true }),
+    ...(t.song && { song: t.song }),
   }
 }
 
@@ -109,8 +113,8 @@ const INCOMING = '_incoming'
 
 /** Originals the browser uploads before they are processed; private, removed once used. */
 const incoming: Incoming = {
-  async target() {
-    const key = `${INCOMING}/${randomUUID()}.jpg`
+  async target(ext) {
+    const key = `${INCOMING}/${randomUUID()}.${ext}`
     const { data, error } = await sb().storage.from('photos').createSignedUploadUrl(key)
     if (error || !data) throw error ?? new Error('no upload url')
     return { url: data.signedUrl, key }
@@ -130,6 +134,8 @@ const incoming: Incoming = {
   },
 }
 
+const songPath = (slug: string, s: Song) => `${slug}/_song/${s.version}.${songExtension(s.type)}`
+
 export const supabaseStore: Store = {
   incoming,
   listTrips: () => load(),
@@ -143,7 +149,7 @@ export const supabaseStore: Store = {
   },
   async moveTrip(slug, name) {
     const trip = (await load(slug))[0]
-    if (!trip?.made || trip.photos.length || trip.links.length) return slug
+    if (!trip?.made || trip.photos.length || trip.links.length || trip.song) return slug
     const taken = await takenSlugs()
     taken.delete(slug)
     const next = uniqueSlug(slugify(name), taken)
@@ -155,7 +161,7 @@ export const supabaseStore: Store = {
     if (!trip || !(await isJpeg(data))) return null
     const { width, height, blur } = await probe(data)
     const { sizes } = await renderAll(data, SIZES)
-    const version = BigInt('0x' + createHash('sha256').update(data).digest('hex').slice(0, 12)).toString(36)
+    const version = contentVersion(data)
     const { data: gone } = await sb().from('deleted').select('photo').eq('trip', slug)
     const taken = new Set([...trip.photos.map((p) => p.id), ...(gone ?? []).map((r) => r.photo as string)])
     const base = slugify(path.basename(fileName).replace(/\.jpe?g$/i, ''))
@@ -275,6 +281,32 @@ export const supabaseStore: Store = {
       .download(`${trip.slug}/${photo.id}/${photo.version}/${size}.${extension(size)}`)
     if (error || !data) throw error ?? new Error('missing photo')
     return Buffer.from(await data.arrayBuffer())
+  },
+  async addSong(slug, fileName, seconds, data) {
+    const trip = (await load(slug))[0]
+    const song = trip && newSong(fileName, seconds, data)
+    if (!song) return null
+    await check(sb().storage.from('photos').upload(songPath(slug, song), data, { contentType: song.type, upsert: true }))
+    await check(sb().from('trips').update({ song }).eq('slug', slug))
+    if (trip.song && trip.song.version !== song.version) await sb().storage.from('photos').remove([songPath(slug, trip.song)])
+    return song
+  },
+  async setSongStart(slug, start) {
+    const song = (await load(slug))[0]?.song
+    if (song) await check(sb().from('trips').update({ song: { ...song, start: clampStart(start, song.seconds) } }).eq('slug', slug))
+  },
+  async removeSong(slug) {
+    const song = (await load(slug))[0]?.song
+    if (!song) return
+    await check(sb().from('trips').update({ song: null }).eq('slug', slug))
+    await check(sb().storage.from('photos').remove([songPath(slug, song)]))
+  },
+  async songPart(trip, from, to) {
+    const { data, error } = await sb().storage.from('photos').createSignedUrl(songPath(trip.slug, trip.song!), 60)
+    if (error) throw error
+    const res = await fetch(data.signedUrl, { headers: { Range: `bytes=${from}-${to}` }, cache: 'no-store' })
+    if (res.status !== 206) throw new Error(`song part: ${res.status}`)
+    return Buffer.from(await res.arrayBuffer())
   },
 }
 

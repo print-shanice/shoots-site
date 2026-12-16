@@ -36,6 +36,8 @@ when signed in, a trip page shows every photo, and switches to what everyone or 
 
 trips can also be made on the site (`+ new trip`), and photos added to any trip (`add photos`, or drop jpegs onto it). new photos are hidden until picked for everyone. `select` deletes photos, and `delete trip` sits at the bottom of a trip. `order` on the front page lists the trips to drag into place (or move with the arrow keys); a trip not yet placed goes first. deleting is permanent: `npm run sync` skips deleted photos and trips, and never touches the photo folders. locally, uploads are kept in `.data/uploads/`.
 
+each trip can have a song (mp3 or m4a, up to 20 mb) that plays with its slideshow: `add a song` next to play, then drag the line to choose where it starts. the owner and share links hear it; public visitors don't. `m` mutes it during the slideshow.
+
 ## deployment
 
 1. create a supabase project and run `supabase/schema.sql` in the sql editor (it is safe to run again after an update)

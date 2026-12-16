@@ -18,6 +18,9 @@ alter table trips add column if not exists made boolean not null default false;
 -- front page order; null (a new trip) goes first
 alter table trips add column if not exists position int;
 
+-- the song played with the trip's slideshow: name, type, version, bytes, seconds, start
+alter table trips add column if not exists song jsonb;
+
 -- share tokens moved to links; databases set up before that still require one here
 do $$ begin
   if exists (select 1 from information_schema.columns

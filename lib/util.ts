@@ -33,6 +33,11 @@ export function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(x, y)
 }
 
+/** Changes when the contents do; short enough for urls. */
+export function contentVersion(data: Buffer): string {
+  return BigInt('0x' + createHash('sha256').update(data).digest('hex').slice(0, 12)).toString(36)
+}
+
 export const byName = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
 
 /** Trips with a place in the saved order follow it; trips without one (new) come first, keeping their order. */

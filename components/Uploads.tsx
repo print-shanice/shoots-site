@@ -4,24 +4,11 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { finishUpload, setOrder, startUpload } from '@/app/actions'
 import { JPEG_NAME, MAX_UPLOAD } from '@/lib/types'
+import { send } from './send'
 
 export interface Pending { key: number; progress: number; id?: string }
 
 const AT_ONCE = 2
-
-/** Sends one file; resolves with the response status (0 on network failure). */
-function send(method: 'PUT' | 'POST', url: string, file: File, onProgress: (p: number) => void): Promise<{ status: number; body: string }> {
-  return new Promise((resolve) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open(method, url)
-    xhr.setRequestHeader('Content-Type', 'image/jpeg')
-    if (method === 'PUT') xhr.setRequestHeader('x-upsert', 'false')
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total) }
-    xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText })
-    xhr.onerror = () => resolve({ status: 0, body: '' })
-    xhr.send(file)
-  })
-}
 
 /** Uploads photos to a trip, two at a time. A pending photo stays until the page shows it. */
 export function useUploads(slug: string, shown: readonly string[]) {
@@ -45,7 +32,7 @@ export function useUploads(slug: string, shown: readonly string[]) {
   const upload = useCallback(async (key: number, file: File) => {
     const target = await startUpload(slug, file.name, file.size).catch(() => null)
     if (!target) return fail(key)
-    const res = await send(target.key ? 'PUT' : 'POST', target.url, file, (progress) => update(key, { progress }))
+    const res = await send(target.key ? 'PUT' : 'POST', target.url, file, 'image/jpeg', (progress) => update(key, { progress }))
     let id: string | null = null
     if (target.key) id = res.status < 300 && res.status >= 200 ? await finishUpload(slug, target.key, file.name).catch(() => null) : null
     else if (res.status === 201) id = (JSON.parse(res.body) as { id: string }).id

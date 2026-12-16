@@ -54,6 +54,15 @@ export function downloadHref(trip: Trip, photo: Photo, token?: string): string {
   return `/download/${trip.slug}/${photo.id}?v=${photo.version}` + (token ? `&k=${token}` : '')
 }
 
+export interface SongProps { src: string; seconds: number; start: number }
+
+/** The song a viewer hears with the slideshow: the owner and share links only. */
+export function songFor(trip: Trip, v: Viewer): SongProps | undefined {
+  if (!trip.song || !(v.owner || linkFor(trip, v.token))) return undefined
+  const { version, seconds, start } = trip.song
+  return { src: `/song/${trip.slug}?v=${version}` + (v.token ? `&k=${v.token}` : ''), seconds, start }
+}
+
 /** Props a client component needs to render one photo. */
 export interface PhotoProps { id: string; href: string; src: string; srcSet: string; width: number; height: number; blur: string; hidden: boolean; vt: string; place: string }
 

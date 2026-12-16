@@ -53,6 +53,11 @@ beforeEach(async () => {
   ;({ localStore } = await import('./local'))
 })
 
+const reload = async () => {
+  vi.resetModules()
+  return (await import('./local')).localStore
+}
+
 describe('reading trip folders', () => {
   it('finds trips with top-level jpegs, newest first', async () => {
     const trips = await localStore.listTrips()
@@ -382,11 +387,6 @@ describe('uploads', () => {
 })
 
 describe('deleting', () => {
-  const reload = async () => {
-    vi.resetModules()
-    return (await import('./local')).localStore
-  }
-
   it('drops folder photos from the site but never from the folder', async () => {
     const l = (await localStore.createLink('alps-2026', 'mum'))!
     await localStore.setLinkPhotos('alps-2026', l.id, ['img1', 'img2'], true)
@@ -436,6 +436,63 @@ describe('deleting', () => {
     await localStore.deleteTrip('nope')
     await localStore.deletePhotos('nope', ['a'])
     expect((await localStore.listTrips()).length).toBe(3)
+  })
+})
+
+describe('songs', () => {
+  const mp3 = (n: number) => Buffer.concat([Buffer.from('ID3'), Buffer.alloc(97, n)])
+  const files = () => readdir(path.join(dir, 'uploads', 'lisbon-2025'))
+
+  it('keeps one song per trip and reads parts of it', async () => {
+    expect((await localStore.getTrip('lisbon-2025'))!.song).toBeUndefined()
+    const song = (await localStore.addSong('lisbon-2025', '01 fado.mp3', 200.5, mp3(1)))!
+    expect(song).toEqual({ name: 'fado', type: 'audio/mpeg', version: expect.stringMatching(/^[a-z0-9]+$/), bytes: 100, seconds: 200.5, start: 0 })
+    const fresh = await reload()
+    const t = (await fresh.getTrip('lisbon-2025'))!
+    expect(t.song).toEqual(song)
+    expect(t.photos.map((p) => p.id)).toEqual(['a'])
+    expect(await fresh.songPart(t, 0, 2)).toEqual(Buffer.from('ID3'))
+    expect(await fresh.songPart(t, 98, 99)).toEqual(Buffer.from([1, 1]))
+  })
+
+  it('replaces the file, and keeps the old song when the new one is refused', async () => {
+    const first = (await localStore.addSong('lisbon-2025', 'a.mp3', 200, mp3(1)))!
+    expect(await localStore.addSong('lisbon-2025', 'b.mp3', 200, await jpeg(10, 10))).toBeNull()
+    expect((await localStore.getTrip('lisbon-2025'))!.song).toEqual(first)
+    const second = (await localStore.addSong('lisbon-2025', 'b.mp3', 200, mp3(2)))!
+    expect(second.version).not.toBe(first.version)
+    expect(await files()).toEqual([`song-${second.version}.mp3`])
+    // the same file again
+    expect(await localStore.addSong('lisbon-2025', 'b.mp3', 200, mp3(2))).toEqual(second)
+    expect(await files()).toEqual([`song-${second.version}.mp3`])
+  })
+
+  it('saves where it starts, with 10 s left to play', async () => {
+    await localStore.setSongStart('lisbon-2025', 5)
+    await localStore.addSong('lisbon-2025', 'a.mp3', 60, mp3(1))
+    await localStore.setSongStart('lisbon-2025', 42)
+    expect((await localStore.getTrip('lisbon-2025'))!.song!.start).toBe(42)
+    await localStore.setSongStart('lisbon-2025', 59)
+    expect((await localStore.getTrip('lisbon-2025'))!.song!.start).toBe(50)
+  })
+
+  it('removes the song with its file', async () => {
+    await localStore.removeSong('lisbon-2025')
+    await localStore.addSong('lisbon-2025', 'a.mp3', 60, mp3(1))
+    const t = (await localStore.getTrip('lisbon-2025'))!
+    await localStore.removeSong('lisbon-2025')
+    expect((await localStore.getTrip('lisbon-2025'))!.song).toBeUndefined()
+    expect(await files()).toEqual([])
+    await expect(localStore.songPart(t, 0, 1)).rejects.toThrow()
+  })
+
+  it('goes with its trip, which keeps its slug while it has one', async () => {
+    expect(await localStore.addSong('nope', 'a.mp3', 60, mp3(1))).toBeNull()
+    const slug = await localStore.createTrip('new trip')
+    await localStore.addSong(slug, 'a.mp3', 60, mp3(1))
+    expect(await localStore.moveTrip(slug, 'porto 2027')).toBe(slug)
+    await localStore.deleteTrip(slug)
+    expect(await readdir(path.join(dir, 'uploads'))).not.toContain(slug)
   })
 })
 

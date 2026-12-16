@@ -2,8 +2,9 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { PhotoProps } from '@/lib/access'
+import type { PhotoProps, SongProps } from '@/lib/access'
 import { around } from '@/lib/slideshow'
+import { playSong, type Player } from './player'
 
 const TITLE_UP = 500
 const TITLE_GONE = 3100
@@ -18,17 +19,21 @@ const PHOTO_GIVE_UP = 8000
 /** Overrides the photos Play shows (the owner's audience in view). */
 export const PlayList = createContext<PhotoProps[] | null>(null)
 
-/** "play" button for a trip; opens the slideshow over the page. */
-export default function Play({ name, photos: own }: { name: string; photos: PhotoProps[] }) {
+/** "play" button for a trip; opens the slideshow over the page, with the trip's song if it has one. */
+export default function Play({ name, photos: own, song }: { name: string; photos: PhotoProps[]; song?: SongProps }) {
   const listed = useContext(PlayList)
   const photos = listed ?? own
   const [playing, setPlaying] = useState<PhotoProps[] | null>(null)
   const button = useRef<HTMLButtonElement>(null)
+  const sound = useRef<Player | null>(null)
+  // leaving the page mid-show
+  useEffect(() => () => sound.current?.stop(), [])
 
   if (!photos.length) return null
 
   const start = () => {
-    // must run inside the click
+    // both must run inside the click
+    sound.current = song ? playSong(song) : null
     document.documentElement.requestFullscreen?.().catch(() => {})
     setPlaying(photos)
   }
@@ -43,20 +48,21 @@ export default function Play({ name, photos: own }: { name: string; photos: Phot
         <svg width="8" height="9" viewBox="0 0 8 9" aria-hidden="true"><path d="M0 0 8 4.5 0 9Z" fill="currentColor" /></svg>
         play
       </button>
-      {playing && createPortal(<Show name={name} photos={playing} onDone={done} />, document.body)}
+      {playing && createPortal(<Show name={name} photos={playing} sound={sound.current} onDone={done} />, document.body)}
     </>
   )
 }
 
 type Phase = 'title' | 'up' | 'gone' | 'photos' | 'end'
 
-function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; onDone: () => void }) {
+function Show({ name, photos, sound, onDone }: { name: string; photos: PhotoProps[]; sound: Player | null; onDone: () => void }) {
   const n = photos.length
   const [shown, setShown] = useState(false)
   const [phase, setPhase] = useState<Phase>('title')
   const [cur, setCur] = useState(0)
   const [leaving, setLeaving] = useState<number | null>(null)
   const [running, setRunning] = useState(true)
+  const [muted, setMuted] = useState(false)
   const [awake, setAwake] = useState(true)
   const [waiting, setWaiting] = useState(false)
   const [place, setPlace] = useState({ text: '', on: false })
@@ -81,12 +87,25 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
   const next = () => {
     if (cur < n - 1) return step(1)
     setPhase('end')
+    sound?.stop(FADE / 1000)
     window.setTimeout(() => latest.current.close(), FADE)
   }
-  const toggle = () => { setRunning((r) => !r); wake() }
+  const toggle = () => {
+    if (running) sound?.pause()
+    else sound?.play()
+    setRunning(!running)
+    wake()
+  }
+  const mute = () => {
+    if (!sound) return
+    sound.mute(!muted)
+    setMuted(!muted)
+    wake()
+  }
   const close = () => {
     if (closing.current) return
     closing.current = true
+    sound?.stop(CLOSE / 1000)
     setShown(false)
     document.documentElement.classList.remove('showing')
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
@@ -94,8 +113,8 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
   }
 
   // handlers read from here, so listeners added once still see the latest state
-  const latest = useRef({ step, toggle, close, wake })
-  useEffect(() => { latest.current = { step, toggle, close, wake } })
+  const latest = useRef({ step, toggle, mute, close, wake })
+  useEffect(() => { latest.current = { step, toggle, mute, close, wake } })
 
   // title card, then the first photo once it can be shown
   useEffect(() => {
@@ -135,6 +154,7 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
       else if (e.key === 'ArrowRight') { l.step(1); l.wake() }
       else if (e.key === 'ArrowLeft') { l.step(-1); l.wake() }
       else if (e.key === ' ') l.toggle()
+      else if (e.key === 'm' && !e.metaKey && !e.ctrlKey) l.mute()
       else return
       e.preventDefault()
       e.stopPropagation()
@@ -223,6 +243,7 @@ function Show({ name, photos, onDone }: { name: string; photos: PhotoProps[]; on
         <span className={`show-place serif${place.on ? ' on' : ''}`}>{place.text}</span>
         <span className="show-bits">
           <span className="show-count">{cur + 1} of {n}</span>
+          {sound && <button type="button" className="text-btn" onClick={mute}>{muted ? 'unmute' : 'mute'}</button>}
           <button type="button" className="text-btn" onClick={toggle}>{running ? 'pause' : 'play'}</button>
           <button type="button" className="text-btn" onClick={close}>close</button>
         </span>

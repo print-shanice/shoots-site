@@ -6,6 +6,7 @@ import { endSession, isOwner, noteFailure, passwordMatches, signInAllowed, start
 import { linkFor } from '@/lib/access'
 import { store } from '@/lib/store'
 import { JPEG_NAME, MAX_UPLOAD, type Visibility } from '@/lib/types'
+import { MAX_SONG, SONG_FILE, validSeconds } from '@/lib/song'
 import { newPassword, safeEqual } from '@/lib/util'
 import { extendedEnd } from '@/lib/ends'
 
@@ -113,7 +114,7 @@ export async function startUpload(slug: string, name: string, size: number): Pro
   await mustOwn()
   if (!validName(name) || typeof size !== 'number' || !(size > 0 && size <= MAX_UPLOAD)) return null
   if (!(await store.getTrip(slug))) return null
-  if (store.incoming) return store.incoming.target()
+  if (store.incoming) return store.incoming.target('jpg')
   return { url: `/api/upload/${encodeURIComponent(slug)}?name=${encodeURIComponent(name)}`, key: '' }
 }
 
@@ -130,6 +131,46 @@ export async function finishUpload(slug: string, key: string, name: string): Pro
   } finally {
     await incoming.drop(key)
   }
+}
+
+const INCOMING_SONG = /^_incoming\/[0-9a-f-]{36}\.(mp3|m4a)$/
+const validSong = (name: unknown): name is string => typeof name === 'string' && name.length <= 200 && SONG_FILE.test(name)
+
+/** Where to send a trip's song: a signed storage url online, the song route locally. */
+export async function startSong(slug: string, name: string, size: number): Promise<{ url: string; key: string } | null> {
+  await mustOwn()
+  if (!validSong(name) || typeof size !== 'number' || !(size > 0 && size <= MAX_SONG)) return null
+  if (!(await store.getTrip(slug))) return null
+  if (store.incoming) return store.incoming.target(name.toLowerCase().endsWith('.m4a') ? 'm4a' : 'mp3')
+  return { url: `/song/${encodeURIComponent(slug)}?name=${encodeURIComponent(name)}`, key: '' }
+}
+
+/** Online: moves an uploaded song to its trip. False if refused. */
+export async function finishSong(slug: string, key: string, name: string, seconds: number): Promise<boolean> {
+  await mustOwn()
+  const incoming = store.incoming
+  if (!incoming || typeof key !== 'string' || !INCOMING_SONG.test(key) || !validSong(name) || !validSeconds(seconds)) return false
+  try {
+    const data = await incoming.take(key)
+    const song = data && data.length <= MAX_SONG && (await store.addSong(slug, name, seconds, data))
+    refresh()
+    return !!song
+  } finally {
+    await incoming.drop(key)
+  }
+}
+
+export async function setSongStart(slug: string, start: number) {
+  await mustOwn()
+  if (typeof start !== 'number') return
+  await store.setSongStart(slug, start)
+  refresh()
+}
+
+export async function removeSong(slug: string) {
+  await mustOwn()
+  await store.removeSong(slug)
+  refresh()
 }
 
 /** Front page order. Trips missing from the list (made meanwhile) stay first. */

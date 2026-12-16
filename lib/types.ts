@@ -22,6 +22,16 @@ export interface ShareLink {
   expires: string // ISO time the link stops working
 }
 
+/** Plays with the trip's slideshow, for the owner and share links. */
+export interface Song {
+  name: string
+  type: 'audio/mpeg' | 'audio/mp4'
+  version: string // from the file's contents
+  bytes: number
+  seconds: number
+  start: number // seconds into the song
+}
+
 export interface Trip {
   slug: string
   name: string
@@ -31,6 +41,7 @@ export interface Trip {
   photos: Photo[] // in display order; the first one is the cover
   links: ShareLink[]
   made?: boolean // created on the site rather than from a photo folder
+  song?: Song
 }
 
 export interface TripPatch {
@@ -65,7 +76,7 @@ export const JPEG_NAME = /\.jpe?g$/i
 /** Where the browser puts an original before it is processed (online only). */
 export interface Incoming {
   /** A signed url to PUT one file to, and the key it lands at. */
-  target(): Promise<{ url: string; key: string }>
+  target(ext: 'jpg' | 'mp3' | 'm4a'): Promise<{ url: string; key: string }>
   take(key: string): Promise<Buffer | null>
   drop(key: string): Promise<void>
   /** Removes files left by uploads that never finished. */
@@ -97,4 +108,10 @@ export interface Store {
   setLinkPhotos(slug: string, id: string, ids: string[], included: boolean): Promise<void>
   deleteLink(slug: string, id: string): Promise<void>
   image(trip: Trip, photo: Photo, size: Size): Promise<Buffer>
+  /** Sets the trip's song from an uploaded file, in place of any other. Null if refused. */
+  addSong(slug: string, fileName: string, seconds: number, data: Buffer): Promise<Song | null>
+  setSongStart(slug: string, start: number): Promise<void>
+  removeSong(slug: string): Promise<void>
+  /** Bytes from..to of the song, both included. */
+  songPart(trip: Trip, from: number, to: number): Promise<Buffer>
 }

@@ -410,6 +410,21 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
 .play { font-size: 13px; }
 .play svg { margin-right: 7px; transition: transform .45s var(--glide); }
 .play:hover svg { transform: translateX(2px); }
+
+/* owner: a trip's song. the petrol part of the line is what plays */
+.song-btn { font-size: 13px; max-width: min(100%, 36ch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; animation: view-in .35s var(--ease) both; }
+.song-scrub { position: relative; flex: 1 1 220px; height: 44px; cursor: pointer; touch-action: none; }
+.song-scrub::before { content: ''; position: absolute; left: 0; right: 0; top: 22px; height: 1px; background: var(--line); }
+.song-scrub span { position: absolute; pointer-events: none; }
+.song-scrub .plays { right: 0; top: 22px; height: 1px; background: var(--petrol); }
+.song-scrub .from { top: 15px; width: 2px; height: 15px; margin-left: -1px; background: var(--petrol); }
+.song-scrub .at { top: 19px; width: 1px; height: 7px; background: var(--ink); }
+.song-line .listen { min-width: 36px; text-align: left; }
+.song-line .starts { min-width: 72px; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .song-scrub { order: 1; flex-basis: 100%; }
+}
 /* no scroll behind, and no empty gutter beside it */
 html.showing { overflow: hidden; scrollbar-gutter: auto; }
 .show { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #141414; color: #f2f2f2; opacity: 0; transition: opacity .6s var(--glide); outline: none; }

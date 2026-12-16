@@ -52,8 +52,8 @@ test('photos added to a trip wait, hidden, at the end', async ({ page }) => {
   await expect(page).toHaveURL(/\/trip\/upload-2027$/)
   await expect(page.getByRole('button', { name: 'add photos' })).toHaveCount(1)
   // iOS Safari won't open a file input that is display: none
-  expect(await page.locator('input[type=file]').evaluate((el) => getComputedStyle(el).display)).not.toBe('none')
-  await page.locator('input[type=file]').setInputFiles([await jpeg('IMG_0001.jpg', 900, 600), await jpeg('IMG_0002.jpg', 600, 900)])
+  expect(await page.locator('input[type=file][accept="image/jpeg"]').evaluate((el) => getComputedStyle(el).display)).not.toBe('none')
+  await page.locator('input[type=file][accept="image/jpeg"]').setInputFiles([await jpeg('IMG_0001.jpg', 900, 600), await jpeg('IMG_0002.jpg', 600, 900)])
   await expect(page.locator('.rows .tile')).toHaveCount(2)
   await expect(page.locator('.pending .tile')).toHaveCount(0)
   await expectPhotosLoaded(page)
@@ -62,7 +62,7 @@ test('photos added to a trip wait, hidden, at the end', async ({ page }) => {
 
   // a third goes last; a file that isn't a jpeg is refused
   const png = { name: 'x.jpg', mimeType: 'image/jpeg', buffer: await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).png().toBuffer() }
-  await page.locator('input[type=file]').setInputFiles([await jpeg('IMG_0000.jpg', 900, 600), png])
+  await page.locator('input[type=file][accept="image/jpeg"]').setInputFiles([await jpeg('IMG_0000.jpg', 900, 600), png])
   await expect(page.getByText("couldn't add 1")).toBeVisible()
   await expect(page.locator('.rows .tile')).toHaveCount(3)
   const ids = await page.locator('.rows .tile a').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.split('/').pop()))
@@ -92,7 +92,7 @@ test('photos can be dropped onto a trip', async ({ page }) => {
 test('select photos to delete them, then delete the trip', async ({ page }) => {
   await newTrip(page, 'cull 2027')
   await expect(page).toHaveURL(/\/trip\/cull-2027$/)
-  await page.locator('input[type=file]').setInputFiles([await jpeg('a.jpg', 900, 600), await jpeg('b.jpg', 600, 900), await jpeg('c.jpg', 900, 600)])
+  await page.locator('input[type=file][accept="image/jpeg"]').setInputFiles([await jpeg('a.jpg', 900, 600), await jpeg('b.jpg', 600, 900), await jpeg('c.jpg', 900, 600)])
   await expect(page.locator('.rows .tile')).toHaveCount(3)
   await expect(page.locator('.pending .tile')).toHaveCount(0)
 

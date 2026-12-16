@@ -1,4 +1,4 @@
-import type { Photo, ShareLink, Trip } from '@/lib/types'
+import type { Photo, ShareLink, Song, Trip } from '@/lib/types'
 
 export function photo(id: string, over: Partial<Photo> = {}): Photo {
   return { id, file: `${id}.jpg`, width: 3000, height: 2000, place: '', hidden: false, version: 'v1', blur: '', ...over }
@@ -15,6 +15,10 @@ export function trip(over: Partial<Trip> = {}): Trip {
     links: [link()],
     ...over,
   }
+}
+
+export function song(over: Partial<Song> = {}): Song {
+  return { name: 'fado', type: 'audio/mpeg', version: 's1', bytes: 10, seconds: 200, start: 30, ...over }
 }
 
 /** shares a and the publicly hidden b */

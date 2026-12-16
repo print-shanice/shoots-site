@@ -1,14 +1,16 @@
 // Local store: reads trips from SHOOTS_DIR. Used when Supabase isn't configured.
 // A trip is a top-level folder (not starting with "_" or ".") containing JPEGs; RAW files are ignored.
 // Site settings (visibility, order, places, hidden, share links) are stored in .data/site.json.
-// Photos uploaded on the site are kept in .data/uploads/<slug>/, never in the trip folders.
+// Photos and songs uploaded on the site are kept in .data/uploads/<slug>/, never in the trip folders.
 import { promises as fs } from 'fs'
 import path from 'path'
-import type { LinkPatch, Photo, PhotoPatch, ShareLink, Size, Store, Trip, TripPatch, Visibility } from '../types'
+import type { LinkPatch, Photo, PhotoPatch, ShareLink, Size, Song, Store, Trip, TripPatch, Visibility } from '../types'
 import { SCREEN_SIZES } from '../types'
 import { arrange, byName, newPassword, newToken, slugify, uniqueSlug } from '../util'
 import { linkEnd } from '../ends'
 import { extension, isJpeg, probe, renderAll } from '../images'
+import { clampStart, songExtension } from '../song'
+import { newSong } from './song'
 
 const ROOT = process.env.SHOOTS_DIR || path.resolve(/*turbopackIgnore: true*/ process.cwd(), '..')
 const DATA = process.env.SITE_DATA || path.join(/*turbopackIgnore: true*/ process.cwd(), '.data', 'site.json')
@@ -28,6 +30,7 @@ interface TripState {
   order: string[]
   photos: Record<string, PhotoState>
   links?: ShareLink[]
+  song?: Song
 }
 interface State {
   trips: Record<string, TripState>
@@ -140,6 +143,7 @@ async function scan(): Promise<Scan> {
       trips.push({
         slug, name, folder: src.folder || name, places: t.places, visibility: t.visibility as Visibility, downloads: t.downloads, photos, links,
         ...(t.made && { made: true }),
+        ...(t.song && { song: t.song }),
       })
     }
     // probe results are only a cache: never save over settings another copy saved meanwhile
@@ -177,6 +181,8 @@ function migrate(t: TripState, photos: Photo[]): boolean {
 }
 
 const cachePath = (slug: string, p: Photo, size: Size) => path.join(/*turbopackIgnore: true*/ CACHE, slug, p.id, p.version, `${size}.${extension(size)}`)
+
+const songPath = (slug: string, s: Song) => path.join(/*turbopackIgnore: true*/ UPLOADS, slug, `song-${s.version}.${songExtension(s.type)}`)
 
 const inflight = new Map<string, Promise<void>>()
 const SCREEN = SCREEN_SIZES.map(String) as Size[]
@@ -230,7 +236,7 @@ export const localStore: Store = {
     return mutate((s, trips) => {
       const t = s.trips[slug]
       const now = trips.find((x) => x.slug === slug)
-      if (!t?.made || !now || now.photos.length || now.links.length) return slug
+      if (!t?.made || !now || now.photos.length || now.links.length || now.song) return slug
       const taken = new Set([...Object.keys(s.trips), ...(s.deleted?.trips ?? [])])
       taken.delete(slug)
       const next = uniqueSlug(slugify(name), taken)
@@ -393,6 +399,45 @@ export const localStore: Store = {
     } catch {
       await ensure(trip.slug, photo, src, size)
       return fs.readFile(/*turbopackIgnore: true*/ out)
+    }
+  },
+  async addSong(slug, fileName, seconds, data) {
+    const song = newSong(fileName, seconds, data)
+    if (!song || !(await localStore.getTrip(slug))) return null
+    const file = songPath(slug, song)
+    await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(file), { recursive: true })
+    await fs.writeFile(/*turbopackIgnore: true*/ file, data)
+    const old = await mutate((s) => {
+      const t = s.trips[slug]
+      const before = t?.song
+      if (t) t.song = song
+      return before
+    })
+    if (old && old.version !== song.version) await fs.rm(/*turbopackIgnore: true*/ songPath(slug, old), { force: true })
+    return song
+  },
+  async setSongStart(slug, start) {
+    await mutate((s) => {
+      const song = s.trips[slug]?.song
+      if (song) song.start = clampStart(start, song.seconds)
+    })
+  },
+  async removeSong(slug) {
+    const old = await mutate((s) => {
+      const t = s.trips[slug]
+      const before = t?.song
+      if (t) delete t.song
+      return before
+    })
+    if (old) await fs.rm(/*turbopackIgnore: true*/ songPath(slug, old), { force: true })
+  },
+  async songPart(trip, from, to) {
+    const file = await fs.open(/*turbopackIgnore: true*/ songPath(trip.slug, trip.song!), 'r')
+    try {
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(to - from + 1), 0, to - from + 1, from)
+      return buffer.subarray(0, bytesRead)
+    } finally {
+      await file.close()
     }
   },
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Trip } from './types'
-import { link, photo, trip } from '@/test/fixtures'
+import { link, photo, song, trip } from '@/test/fixtures'
 
 const state = vi.hoisted(() => ({ trip: null as Trip | null, owner: false, unlocked: true }))
 
@@ -8,11 +8,12 @@ vi.mock('./store', () => ({
   store: {
     getTrip: vi.fn(async (slug: string) => (state.trip?.slug === slug ? state.trip : null)),
     image: vi.fn(async () => Buffer.from('img')),
+    songPart: vi.fn(async (_: Trip, from: number, to: number) => Buffer.from('0123456789').subarray(from, to + 1)),
   },
 }))
 vi.mock('./auth', () => ({ isOwner: vi.fn(async () => state.owner), linkUnlocked: vi.fn(async () => state.unlocked) }))
 
-const { servePhoto } = await import('./serve')
+const { servePhoto, serveSong } = await import('./serve')
 const { store } = await import('./store')
 
 const get = (path: string, size: Parameters<typeof servePhoto>[3] = '640') => {
@@ -152,5 +153,74 @@ describe('servePhoto caching', () => {
     const { isOwner } = await import('./auth')
     await get('/media/alps-2026/a/640?v=v1')
     expect(isOwner).not.toHaveBeenCalled()
+  })
+})
+
+describe('serveSong', () => {
+  const hear = (query = '', range?: string) => serveSong(new Request(`http://x/song/alps-2026${query}`, { headers: range ? { range } : {} }), 'alps-2026')
+
+  beforeEach(() => { state.trip!.song = song() })
+
+  it('is never there for visitors of a public trip', async () => {
+    const res = await hear('?v=s1')
+    expect(res.status).toBe(404)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('plays for the owner', async () => {
+    state.owner = true
+    const res = await hear('?v=s1')
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('0123456789')
+    expect(res.headers.get('content-type')).toBe('audio/mpeg')
+    expect(res.headers.get('accept-ranges')).toBe('bytes')
+    expect(res.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
+  })
+
+  it('plays on a share link once its password is entered', async () => {
+    state.trip!.visibility = 'private'
+    expect((await hear('?v=s1&k=tok123')).status).toBe(200)
+    state.unlocked = false
+    expect((await hear('?v=s1&k=tok123')).status).toBe(404)
+  })
+
+  it('stops with the link', async () => {
+    expect((await hear('?k=wrong')).status).toBe(404)
+    state.trip!.links = [link({ expires: '2020-01-01T00:00:00.000Z' })]
+    expect((await hear('?k=tok123')).status).toBe(404)
+  })
+
+  it('404s without a song or its file', async () => {
+    state.owner = true
+    vi.mocked(store.songPart).mockRejectedValueOnce(new Error('missing'))
+    expect((await hear()).status).toBe(404)
+    delete state.trip!.song
+    expect((await hear()).status).toBe(404)
+    state.trip = null
+    expect((await hear()).status).toBe(404)
+  })
+
+  it('answers byte ranges', async () => {
+    state.owner = true
+    const res = await hear('?v=s1', 'bytes=2-4')
+    expect(res.status).toBe(206)
+    expect(await res.text()).toBe('234')
+    expect(res.headers.get('content-range')).toBe('bytes 2-4/10')
+    expect(res.headers.get('content-length')).toBe('3')
+    const past = await hear('?v=s1', 'bytes=10-')
+    expect(past.status).toBe(416)
+    expect(past.headers.get('content-range')).toBe('bytes */10')
+  })
+
+  it('keeps each part under the 4.5 MB a function may return', async () => {
+    state.owner = true
+    state.trip!.song = song({ bytes: 9_000_000 })
+    const res = await hear('?v=s1', 'bytes=0-')
+    expect(res.headers.get('content-range')).toBe('bytes 0-2097151/9000000')
+  })
+
+  it('does not cache an old address', async () => {
+    state.owner = true
+    expect((await hear('?v=old')).headers.get('cache-control')).toBe('no-cache')
   })
 })

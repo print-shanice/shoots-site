@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { link, trip } from '@/test/fixtures'
+import { link, song, trip } from '@/test/fixtures'
 
 const auth = vi.hoisted(() => ({
   owner: true,
@@ -29,6 +29,9 @@ const store = vi.hoisted(() => ({
   deleteTrip: vi.fn(),
   listTrips: vi.fn(),
   orderTrips: vi.fn(),
+  addSong: vi.fn(),
+  setSongStart: vi.fn(),
+  removeSong: vi.fn(),
   incoming: undefined as undefined | { target: ReturnType<typeof vi.fn>; take: ReturnType<typeof vi.fn>; drop: ReturnType<typeof vi.fn> },
 }))
 
@@ -63,6 +66,8 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const MB = 1024 * 1024
+
 const form = (password: string) => {
   const f = new FormData()
   f.set('password', password)
@@ -91,6 +96,8 @@ describe('owner check', () => {
     ['deletePhotos', () => actions.deletePhotos('alps-2026', ['a'])],
     ['deleteTrip', () => actions.deleteTrip('alps-2026')],
     ['orderTrips', () => actions.orderTrips(['korea-2025'])],
+    ['setSongStart', () => actions.setSongStart('alps-2026', 42)],
+    ['removeSong', () => actions.removeSong('alps-2026')],
   ]
 
   it.each(calls)('%s refuses visitors and changes nothing', async (_, call) => {
@@ -100,7 +107,7 @@ describe('owner check', () => {
     expect(store.updatePhoto).not.toHaveBeenCalled()
     expect(store.updatePhotos).not.toHaveBeenCalled()
     for (const f of [store.createLink, store.updateLink, store.setLinkPhotos, store.deleteLink]) expect(f).not.toHaveBeenCalled()
-    for (const f of [store.createTrip, store.moveTrip, store.addPhoto, store.deletePhotos, store.deleteTrip, store.orderTrips]) expect(f).not.toHaveBeenCalled()
+    for (const f of [store.createTrip, store.moveTrip, store.addPhoto, store.deletePhotos, store.deleteTrip, store.orderTrips, store.setSongStart, store.removeSong]) expect(f).not.toHaveBeenCalled()
   })
 
   it.each(calls)('%s saves and refreshes for the owner', async (_, call) => {
@@ -255,7 +262,6 @@ describe('orderTrips', () => {
 })
 
 describe('uploads', () => {
-  const MB = 1024 * 1024
   const online = () => {
     store.incoming = {
       target: vi.fn(async () => ({ url: 'https://sb/upload?token=x', key: '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg' })),
@@ -322,6 +328,61 @@ describe('uploads', () => {
 
   it('has nothing to finish locally', async () => {
     expect(await actions.finishUpload('alps-2026', '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.jpg', 'a.jpg')).toBeNull()
+  })
+})
+
+describe('songs', () => {
+  const key = '_incoming/0b7c4ff0-1111-4c2a-9d0e-123456789abc.m4a'
+  const online = () => {
+    const inc = { target: vi.fn(async () => ({ url: 'https://sb/upload?token=x', key })), take: vi.fn(async () => Buffer.from('song')), drop: vi.fn() }
+    store.incoming = inc
+    store.addSong.mockResolvedValue(song())
+    return inc
+  }
+
+  it('goes to the local route, or a signed upload online', async () => {
+    expect(await actions.startSong('alps-2026', '01 a.mp3', 5 * MB)).toEqual({ url: '/song/alps-2026?name=01%20a.mp3', key: '' })
+    const inc = online()
+    expect(await actions.startSong('alps-2026', 'a.M4A', 5 * MB)).toEqual({ url: 'https://sb/upload?token=x', key })
+    expect(inc.target).toHaveBeenCalledWith('m4a')
+  })
+
+  it.each([
+    ['a wav', 'a.wav', MB],
+    ['a protected file', 'a.m4p', MB],
+    ['an empty file', 'a.mp3', 0],
+    ['over 20 MB', 'a.mp3', 20 * MB + 1],
+    ['a long name', `${'a'.repeat(300)}.mp3`, MB],
+  ])('refuses %s', async (_, name, size) => {
+    const inc = online()
+    expect(await actions.startSong('alps-2026', name, size)).toBeNull()
+    expect(inc.target).not.toHaveBeenCalled()
+  })
+
+  it('finishes an online upload, then clears it', async () => {
+    const inc = online()
+    expect(await actions.finishSong('alps-2026', key, 'a.m4a', 231.2)).toBe(true)
+    expect(store.addSong).toHaveBeenCalledWith('alps-2026', 'a.m4a', 231.2, Buffer.from('song'))
+    expect(inc.drop).toHaveBeenCalledWith(key)
+    expect(revalidatePath).toHaveBeenCalledWith('/', 'layout')
+    store.addSong.mockResolvedValue(null)
+    expect(await actions.finishSong('alps-2026', key, 'a.m4a', 231.2)).toBe(false)
+    expect(inc.drop).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses other keys, lengths and visitors', async () => {
+    const inc = online()
+    expect(await actions.finishSong('alps-2026', 'alps-2026/_song/x.mp3', 'a.mp3', 200)).toBe(false)
+    expect(await actions.finishSong('alps-2026', key, 'a.m4a', NaN)).toBe(false)
+    expect(inc.take).not.toHaveBeenCalled()
+    auth.owner = false
+    await expect(actions.startSong('alps-2026', 'a.mp3', MB)).rejects.toThrow('sign in first')
+    await expect(actions.finishSong('alps-2026', key, 'a.m4a', 200)).rejects.toThrow('sign in first')
+  })
+
+  it('only starts at a number', async () => {
+    await actions.setSongStart('alps-2026', '4' as never)
+    expect(store.setSongStart).not.toHaveBeenCalled()
   })
 })
 
