@@ -81,23 +81,38 @@ async function takenSlugs(): Promise<Set<string>> {
   return new Set([...(trips.data ?? []), ...(gone.data ?? [])].map((r) => ('slug' in r ? r.slug : r.trip) as string))
 }
 
-/** Every object under a storage prefix, depth first. */
-async function listTree(prefix: string): Promise<string[]> {
+/** Every object under the given storage prefixes, reading up to 20 folders at a time. */
+async function listTrees(prefixes: string[]): Promise<string[]> {
   const out: string[] = []
+  let folders = prefixes
+  while (folders.length) {
+    const next: string[] = []
+    for (let i = 0; i < folders.length; i += 20) {
+      const found = await Promise.all(folders.slice(i, i + 20).map(listFolder))
+      for (const f of found) {
+        out.push(...f.files)
+        next.push(...f.folders)
+      }
+    }
+    folders = next
+  }
+  return out
+}
+
+async function listFolder(prefix: string) {
+  const files: string[] = []
+  const folders: string[] = []
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await sb().storage.from('photos').list(prefix, { limit: 1000, offset })
     if (error) throw error
-    for (const e of data ?? []) {
-      const full = `${prefix}/${e.name}`
-      if (e.id) out.push(full)
-      else out.push(...(await listTree(full)))
-    }
-    if (!data || data.length < 1000) return out
+    for (const e of data ?? []) (e.id ? files : folders).push(`${prefix}/${e.name}`)
+    if (!data || data.length < 1000) return { files, folders }
   }
 }
 
-async function removeTree(prefix: string) {
-  const files = await listTree(prefix)
+/** Removes many trees together: one at a time, a big delete outlasts the function's time limit. */
+async function removeTrees(prefixes: string[]) {
+  const files = await listTrees(prefixes)
   for (let i = 0; i < files.length; i += 500) {
     const { error } = await sb().storage.from('photos').remove(files.slice(i, i + 500))
     if (error) throw error
@@ -190,7 +205,7 @@ export const supabaseStore: Store = {
     if (!found.length) return
     await check(sb().from('deleted').upsert(found.map((photo) => ({ trip: slug, photo })), { ignoreDuplicates: true }))
     await check(sb().from('photos').delete().eq('trip', slug).in('id', found))
-    for (const id of found) await removeTree(`${slug}/${id}`)
+    await removeTrees(found.map((id) => `${slug}/${id}`))
   },
   async deleteTrip(slug) {
     const { data, error } = await sb().from('trips').select('made').eq('slug', slug).maybeSingle()
@@ -199,7 +214,7 @@ export const supabaseStore: Store = {
     if (!data.made) await check(sb().from('deleted').upsert({ trip: slug, photo: '' }, { ignoreDuplicates: true }))
     await check(sb().from('deleted').delete().eq('trip', slug).neq('photo', ''))
     await check(sb().from('trips').delete().eq('slug', slug))
-    await removeTree(slug)
+    await removeTrees([slug])
   },
   async getTripByToken(token) {
     const { data, error } = await sb().from('links').select('trip').eq('token', token).maybeSingle()
