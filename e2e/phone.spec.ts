@@ -76,21 +76,23 @@ test('the home-screen app keeps the page clear of the status bar blur', async ({
 test.describe('signed in', () => {
   test.use({ storageState: OWNER_STATE })
 
-  test('picking on a phone: more photos to a row, a bar and a sheet', async ({ page }) => {
+  test('choosing on a phone: more photos to a row, a bar and a sheet', async ({ page }) => {
     await open(page, '/trip/alps-2026')
     const perRow = () => page.locator('.rows .row').first().evaluate((r) => r.querySelectorAll('.tile').length)
     expect(await perRow()).toBe(1)
     await expect(page.getByRole('toolbar', { name: 'everyone' })).toHaveCount(0)
 
     await page.getByRole('group', { name: 'who sees it' }).getByRole('button', { name: /^everyone/ }).click()
+    // what visitors see
+    expect(await perRow()).toBe(1)
+    await page.getByRole('button', { name: 'choose photos' }).click()
     expect(await perRow()).toBeGreaterThanOrEqual(2)
     const bar = page.getByRole('toolbar', { name: 'everyone' })
     await expect(bar.getByRole('checkbox', { name: 'downloads' })).toBeChecked()
     await expect(bar.getByRole('button', { name: 'copy link' })).toBeVisible()
     await expect(page.getByText('7 of 8')).toBeVisible()
 
-    // preview is the visitor layout
-    await page.getByRole('button', { name: 'preview' }).click()
+    await page.locator('.controls').getByRole('button', { name: 'done' }).click()
     expect(await perRow()).toBe(1)
 
     const sheet = page.getByRole('dialog', { name: 'everyone' })
@@ -99,5 +101,45 @@ test.describe('signed in', () => {
     await expect(sheet.getByRole('checkbox', { name: 'on the front page' })).toBeChecked()
     await sheet.getByRole('button', { name: 'done' }).click()
     await expect(sheet).toHaveAttribute('inert', '')
+  })
+
+  test('a finger holds a strip photo to move it, and swipes to scroll', async ({ page, context }) => {
+    await open(page, '/')
+    const cdp = await context.newCDPSession(page)
+    const strip = page.locator('[data-strip="alps-2026"]')
+    const ids = () => strip.locator('> a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname.slice(-2)).join(' '))
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    await strip.hover() // waits for the curtain to finish fading
+    const box = (await strip.boundingBox())!
+    const y = box.y + box.height / 2
+    const drag = async (from: number, to: number) => {
+      for (let i = 1; i <= 10; i++) {
+        await finger('touchMove', from + ((to - from) * i) / 10, y + i)
+        await page.waitForTimeout(16)
+      }
+      await finger('touchEnd')
+    }
+    // the second photo to the front, then back
+    const second = async () => {
+      const b = (await strip.locator('> a').nth(1).boundingBox())!
+      return Math.min(b.x + b.width / 2, 340)
+    }
+    for (const want of ['02 01 03 04 05 06 07', '01 02 03 04 05 06 07']) {
+      const x = await second()
+      await finger('touchStart', x, y)
+      await expect(strip).toHaveAttribute('data-lift', 'up')
+      await drag(x, 40)
+      await expect.poll(ids).toBe(want)
+      await expect(strip).not.toHaveAttribute('data-lift')
+      await strip.evaluate((s) => { s.scrollLeft = 0 })
+      await page.waitForTimeout(300)
+    }
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+
+    await finger('touchStart', 300, y)
+    await drag(300, 60)
+    await expect.poll(() => strip.evaluate((s) => s.scrollLeft)).toBeGreaterThan(100)
+    expect(await ids()).toBe('01 02 03 04 05 06 07')
   })
 })

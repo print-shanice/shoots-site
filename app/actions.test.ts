@@ -88,6 +88,7 @@ describe('owner check', () => {
     ['setPlaces', () => actions.setPlaces('alps-2026', 'x')],
     ['renameTrip', () => actions.renameTrip('alps-2026', 'x')],
     ['setOrder', () => actions.setOrder('alps-2026', ['a'])],
+    ['movePhoto', () => actions.movePhoto('alps-2026', 'c', 'a', 'before')],
     ['setHidden', () => actions.setHidden('alps-2026', 'a', true)],
     ['setHiddenMany', () => actions.setHiddenMany('alps-2026', ['a'], true)],
     ['makeCover', () => actions.makeCover('alps-2026', 'c')],
@@ -173,6 +174,26 @@ describe('input validation', () => {
     expect(store.updateTrip).not.toHaveBeenCalled()
     expect(store.updatePhotos).not.toHaveBeenCalled()
     expect(store.setLinkPhotos).not.toHaveBeenCalled()
+  })
+})
+
+describe('moving a photo', () => {
+  it('keeps hidden photos in the order', async () => {
+    store.getTrip.mockResolvedValue(trip())
+    await actions.movePhoto('alps-2026', 'c', 'a', 'before')
+    expect(store.updateTrip).toHaveBeenLastCalledWith('alps-2026', { order: ['c', 'a', 'b'] })
+    await actions.movePhoto('alps-2026', 'a', 'c', 'after')
+    expect(store.updateTrip).toHaveBeenLastCalledWith('alps-2026', { order: ['b', 'c', 'a'] })
+  })
+
+  it('ignores photos and trips it does not know', async () => {
+    store.getTrip.mockResolvedValue(trip())
+    await actions.movePhoto('alps-2026', 'x', 'a', 'before')
+    await actions.movePhoto('alps-2026', 'a', 'x', 'before')
+    await actions.movePhoto('alps-2026', 'a', 'a', 'after')
+    store.getTrip.mockResolvedValue(null)
+    await actions.movePhoto('nope', 'a', 'c', 'before')
+    expect(store.updateTrip).not.toHaveBeenCalled()
   })
 })
 

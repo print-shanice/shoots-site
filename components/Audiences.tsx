@@ -65,8 +65,9 @@ export default function Audiences({
   }), [photos, visibility, downloads, links])
   const [m, apply] = useOptimistic(base, reduce)
   const [lens, setLens] = useState(ME)
-  const [mode, setMode] = useState<Mode>('pick')
+  const [mode, setMode] = useState<Mode>('preview')
   const [swapped, setSwapped] = useState(false)
+  const [settings, setSettings] = useState(false)
   const [sheet, setSheet] = useState(false)
   const [copied, setCopied] = useState<'link' | 'password' | null>(null)
   const [confirm, setConfirm] = useState<'password' | 'delete' | null>(null)
@@ -92,7 +93,7 @@ export default function Audiences({
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(memory) ?? 'null')
-      if (saved?.lens) { setLens(saved.lens); setMode(saved.mode === 'preview' ? 'preview' : 'pick') }
+      if (saved?.lens) { setLens(saved.lens); setMode(saved.mode === 'pick' ? 'pick' : 'preview') }
     } catch {}
   }, [memory])
   useEffect(() => {
@@ -121,8 +122,9 @@ export default function Audiences({
     el?.select()
   }, [focusName, link])
 
-  const go = (next: string, nextMode: Mode = 'pick') => {
+  const go = (next: string, nextMode: Mode = 'preview') => {
     if (next === current && nextMode === mode) return
+    if (next !== current) setSettings(false)
     setLens(next)
     setMode(nextMode)
     setSwapped(true)
@@ -204,6 +206,7 @@ export default function Audiences({
     if (!id) return
     startTransition(() => {
       go(id)
+      setSettings(true)
       setFocusName(true)
       if (window.matchMedia('(max-width: 700px)').matches) setSheet(true)
     })
@@ -246,7 +249,7 @@ export default function Audiences({
   const seg = (on: boolean, onClick: () => void, children: React.ReactNode) => (
     <button type="button" className="seg" aria-pressed={on} onClick={onClick}>{children}</button>
   )
-  const copyBtn = copyable && <button type="button" className="fill-btn" onClick={() => copy('link')}>{copied === 'link' ? 'copied' : 'copy link'}</button>
+  const copyBtn = (className: string) => copyable && <button type="button" className={className} onClick={() => copy('link')}>{copied === 'link' ? 'copied' : 'copy link'}</button>
   const passwordBtn = <button type="button" className="text-btn" onClick={changePassword}>{confirm === 'password' ? 'old password stops working. confirm' : 'new password'}</button>
   const password = link && !ended && (
     <>
@@ -309,30 +312,36 @@ export default function Audiences({
                 {photos.length > 0 && <button type="button" className="text-btn" onClick={() => { anchor.current = null; setSelecting(true) }}>select</button>}
               </>
             ) : (
-              <>
-                <div className="modes">
-                  {seg(mode === 'pick', () => go(current, 'pick'), 'pick')}
-                  {seg(mode === 'preview', () => go(current, 'preview'), 'preview')}
-                  {mode === 'pick' && <button type="button" className="text-btn" onClick={pickAll}>{all ? 'clear' : 'select all'}</button>}
-                  <span className="grey count">{chosen.size} of {photos.length}</span>
-                </div>
-                <div className="inline">
-                  {everyone ? front : <NameInput ref={inlineName} className="name-input" value={link!.name} onSave={rename} />}
-                  <label className="check">
-                    <input type="checkbox" checked={dl} onChange={(e) => setDl(e.target.checked)} /> allow downloads
-                  </label>
-                  {!everyone && passwordBtn}
-                  {!everyone && deleteBtn}
-                  {copyBtn}
-                </div>
-              </>
+              mode === 'pick' ? (
+                <>
+                  <span className="grey">{chosen.size} of {photos.length}</span>
+                  <button type="button" className="text-btn" onClick={pickAll}>{all ? 'clear' : 'select all'}</button>
+                  <button type="button" className="text-btn" onClick={() => go(current)}>done</button>
+                </>
+              ) : (
+                <>
+                  {photos.length > 0 && <button type="button" className="text-btn" onClick={() => go(current, 'pick')}>choose photos</button>}
+                  <button type="button" className="text-btn not-phone" aria-expanded={settings} onClick={() => setSettings(!settings)}>settings</button>
+                  {copyBtn('text-btn not-phone')}
+                </>
+              )
             )}
           </div>
         </div>
-        {link && (
-          <div className="link-more">
-            {password && <span className="pair">{password}</span>}
-            <span className="pair">{ends}</span>
+        {current !== ME && mode === 'preview' && settings && (
+          <div className="settings" role="group" aria-label="settings">
+            {everyone ? front : (
+              <>
+                <NameInput ref={inlineName} className="name-input" value={link!.name} onSave={rename} />
+                {password && <span className="pair">{password}</span>}
+                {passwordBtn}
+                <span className="pair">{ends}</span>
+              </>
+            )}
+            <label className="check">
+              <input type="checkbox" checked={dl} onChange={(e) => setDl(e.target.checked)} /> allow downloads
+            </label>
+            {!everyone && deleteBtn}
           </div>
         )}
       </header>
@@ -371,6 +380,7 @@ export default function Audiences({
             slug={slug}
             photos={shown}
             mode={selecting ? 'pick' : rowsMode}
+            order
             chosen={selecting ? selected : chosen}
             onPick={selecting ? select : pick}
             reveal={!swapped}
@@ -400,7 +410,7 @@ export default function Audiences({
               <input type="checkbox" checked={dl} onChange={(e) => setDl(e.target.checked)} /> downloads
             </label>
             <button type="button" className="text-btn push" onClick={() => setSheet(true)}>{everyone ? 'settings' : 'edit link'}</button>
-            {copyBtn}
+            {copyBtn('fill-btn')}
           </div>
           <div className={`shade${sheet ? ' on' : ''}`} onClick={() => { setSheet(false); setConfirm(null) }} />
           <div className={`sheet${sheet ? ' on' : ''}`} role="dialog" aria-label={everyone ? 'everyone' : 'edit link'} inert={!sheet}>

@@ -7,6 +7,7 @@ import { linkFor } from '@/lib/access'
 import { store } from '@/lib/store'
 import { JPEG_NAME, MAX_UPLOAD, type Visibility } from '@/lib/types'
 import { MAX_SONG, SONG_FILE, validSeconds } from '@/lib/song'
+import { moved, type Side } from '@/lib/order'
 import { newPassword, safeEqual } from '@/lib/util'
 import { extendedEnd } from '@/lib/ends'
 
@@ -187,6 +188,16 @@ export async function setOrder(slug: string, order: string[]) {
   await mustOwn()
   if (!validIds(order)) return
   await store.updateTrip(slug, { order })
+  refresh()
+}
+
+/** Moves one photo next to another. Every other photo, hidden ones included, keeps its place. */
+export async function movePhoto(slug: string, id: string, beside: string, side: Side) {
+  await mustOwn()
+  const trip = await store.getTrip(slug)
+  const ids = trip?.photos.map((p) => p.id) ?? []
+  if (id === beside || !ids.includes(id) || !ids.includes(beside)) return
+  await store.updateTrip(slug, { order: moved(ids, id, beside, side === 'after' ? 'after' : 'before') })
   refresh()
 }
 

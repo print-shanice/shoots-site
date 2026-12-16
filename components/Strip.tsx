@@ -2,13 +2,19 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import Frame from './Frame'
+import { edgeScroll, useLift, type Lifted } from './useLift'
+import { usePhotoOrder } from './usePhotoOrder'
 import { usePrefetch } from './usePrefetch'
 import { stayHere } from './Curtain'
 import type { PhotoProps } from '@/lib/access'
 
-/** Horizontal photo strip: mouse drag with momentum, a scrub bar, touch/trackpad scrolling and arrow keys. */
-export default function Strip({ photos, name, first, id }: { photos: PhotoProps[]; name: string; first: boolean; id: string }) {
+const LAND_MS = 280 // in step with .strip[data-lift]
+
+/** Horizontal photo strip: mouse drag with momentum, a scrub bar, touch/trackpad scrolling and arrow keys.
+ *  With `order` (owner), a photo that is held first can be dragged to another place. */
+export default function Strip({ photos: given, name, first, id, order = false }: { photos: PhotoProps[]; name: string; first: boolean; id: string; order?: boolean }) {
   const row = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLSpanElement>(null)
@@ -18,6 +24,8 @@ export default function Strip({ photos, name, first, id }: { photos: PhotoProps[
   const prefetch = usePrefetch()
   const glide = useRef(0)
   const moved = useRef(false)
+  const [held, setHeld] = useState(false)
+  const { photos, move } = usePhotoOrder(id, given, held)
 
   const measure = useCallback(() => {
     const el = row.current
@@ -40,6 +48,71 @@ export default function Strip({ photos, name, first, id }: { photos: PhotoProps[
     }
   }, [measure])
 
+  // Only transforms change until the photo lands, and on the frames: Safari moves a strip whose links move.
+  const lift = (target: Element, x0: number): Lifted | null => {
+    const el = row.current
+    const link = target.closest<HTMLElement>('a')
+    if (!el || !link || held || photos.length < 2) return null
+    const links = Array.from(el.children) as HTMLElement[]
+    const frames = links.map((l) => l.firstElementChild as HTMLElement)
+    const left = links.map((l) => l.offsetLeft)
+    const wide = links.map((l) => l.offsetWidth)
+    const from = links.indexOf(link)
+    const last = links.length - 1
+    const shift = wide[from] + left[1] - left[0] - wide[0]
+    const scroll0 = el.scrollLeft
+    const room = el.scrollWidth - el.clientWidth
+    const box = el.getBoundingClientRect()
+    const near = Math.min(110, box.width * 0.2)
+    const right = Math.min(box.right, window.innerWidth)
+    let to = from
+    cancelAnimationFrame(glide.current)
+    el.style.scrollSnapType = 'none'
+    el.dataset.lift = 'up'
+    frames[from].classList.add('up')
+    setHeld(true)
+
+    return {
+      move(x, _, ms) {
+        const by = edgeScroll(x, box.left, right, near, ms)
+        if (by) el.scrollLeft = Math.max(0, Math.min(room, el.scrollLeft + by))
+        const off = Math.max(left[0] - left[from], Math.min(left[last] + wide[last] - wide[from] - left[from], x - x0 + el.scrollLeft - scroll0))
+        frames[from].style.transform = `translateX(${off}px)`
+        // a neighbour makes way once the photo's edge passes its middle
+        const at = left[from] + off
+        const next = links.filter((_, i) => (i < from ? at : at + wide[from]) > left[i] + wide[i] / 2 && i !== from).length
+        if (next === to) return
+        to = next
+        frames.forEach((f, i) => {
+          if (i !== from) f.style.transform = i > from && i <= to ? `translateX(${-shift}px)` : i < from && i >= to ? `translateX(${shift}px)` : ''
+        })
+      },
+      end(drop) {
+        if (!drop) {
+          to = from
+          frames.forEach((f, i) => { if (i !== from) f.style.transform = '' })
+        }
+        el.dataset.lift = 'landing'
+        frames[from].style.transform = `translateX(${(to > from ? left[to] + wide[to] - wide[from] : left[to]) - left[from]}px)`
+        setTimeout(() => {
+          const at = el.scrollLeft
+          el.dataset.lift = 'still'
+          flushSync(() => {
+            if (to !== from) move(photos[from].id, photos[to].id, to > from ? 'after' : 'before')
+            setHeld(false)
+          })
+          frames[from].classList.remove('up')
+          frames.forEach((f) => { f.style.transform = '' })
+          el.scrollLeft = at
+          el.getBoundingClientRect()
+          delete el.dataset.lift
+          el.style.scrollSnapType = ''
+        }, LAND_MS)
+      },
+    }
+  }
+  const lifted = useLift(row, order, lift)
+
   // mouse drag with momentum
   const onPointerDown = (e: React.PointerEvent) => {
     const el = row.current
@@ -51,7 +124,8 @@ export default function Strip({ photos, name, first, id }: { photos: PhotoProps[
     let lastT = performance.now()
     let v = 0
     moved.current = false
-    const move = (ev: PointerEvent) => {
+    const drag = (ev: PointerEvent) => {
+      if (lifted.current) return
       const dx = ev.clientX - startX
       if (!moved.current && Math.abs(dx) < 5) return
       if (!moved.current) {
@@ -66,7 +140,7 @@ export default function Strip({ photos, name, first, id }: { photos: PhotoProps[
       lastT = now
     }
     const up = () => {
-      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointermove', drag)
       window.removeEventListener('pointerup', up)
       setDragging(false)
       if (!moved.current) return
@@ -79,7 +153,7 @@ export default function Strip({ photos, name, first, id }: { photos: PhotoProps[
       }
       glide.current = requestAnimationFrame(step)
     }
-    window.addEventListener('pointermove', move)
+    window.addEventListener('pointermove', drag)
     window.addEventListener('pointerup', up)
   }
 
@@ -136,6 +210,7 @@ export default function Strip({ photos, name, first, id }: { photos: PhotoProps[
         className={`strip${dragging ? ' dragging' : ''}`}
         ref={row}
         data-strip={id}
+        data-order={order || undefined}
         tabIndex={0}
         aria-label={`${name}: drag, swipe or use the arrow keys to see more`}
         onPointerDown={onPointerDown}

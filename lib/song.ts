@@ -5,9 +5,22 @@ export const MAX_SONG = 20 * 1024 * 1024
 export const SONG_FILE = /\.(mp3|m4a)$/i
 const LEAST = 10 // seconds that always play
 
+/** Decodes names saved from a url (%e7%8e%8b -> 王), even cut short. Anything else stays as it is. */
+export function readable(name: string): string {
+  let decoded = false
+  const text = name.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+    const bytes = Uint8Array.from(run.slice(1).split('%'), (h) => parseInt(h, 16))
+    const s = new TextDecoder().decode(bytes).replace(/\ufffd+$/, '')
+    if (!s || s.includes('\ufffd')) return run
+    decoded = true
+    return s
+  })
+  return decoded ? text.replace(/%[0-9a-f]?$/i, '').trim() : name
+}
+
 /** A song's name from its file: no extension, no track number. */
 export function songName(file: string): string {
-  const name = file
+  const name = readable(file)
     .normalize('NFC')
     .replace(SONG_FILE, '')
     .replace(/_/g, ' ')

@@ -6,6 +6,7 @@ import DownloadAll from './DownloadAll'
 import OwnerTitle from './OwnerTitle'
 import Play from './Slideshow'
 import { canDownload, downloadHref, photoProps, shownPhotos, songFor, tripBase } from '@/lib/access'
+import { readable } from '@/lib/song'
 import type { Trip } from '@/lib/types'
 
 /** Trip page, rendered at /trip/<slug> and at /t/<token> for share links. */
@@ -27,11 +28,11 @@ export default function TripView({ trip, owner: signedIn, token }: { trip: Trip;
         {token ? <Link href="/" prefetch className="wordmark">shoots</Link> : <Link href="/" prefetch transitionTypes={['back']}>← shoots</Link>}
         <span className="topnav-end">
           {files.length > 0 && <DownloadAll files={files} name={trip.slug} />}
-          {!token && <Link href="/contact" prefetch>contact</Link>}
+          {!token && !owner && <Link href="/contact" prefetch>contact</Link>}
         </span>
       </nav>
       {owner ? (
-        <Audiences slug={trip.slug} name={trip.name} title={<OwnerTitle slug={trip.slug} name={trip.name} places={trip.places} photos={props} song={song} songName={trip.song?.name} />} photos={props} visibility={trip.visibility} downloads={trip.downloads} links={trip.links} />
+        <Audiences slug={trip.slug} name={trip.name} title={<OwnerTitle slug={trip.slug} name={trip.name} places={trip.places} photos={props} song={song} songName={trip.song && readable(trip.song.name)} />} photos={props} visibility={trip.visibility} downloads={trip.downloads} links={trip.links} />
       ) : (
         <>
           <header className="trip-head" data-reveal>

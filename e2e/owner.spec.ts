@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test'
 import { OWNER_STATE, SHARE_TOKEN, open, unlock } from './helpers'
 
 test.use({ storageState: OWNER_STATE })
@@ -42,6 +42,9 @@ test('owner sees every trip, labelled', async ({ page }) => {
 })
 
 const lens = (page: Page, name: string) => page.getByRole('group', { name: 'who sees it' }).getByRole('button', { name: new RegExp(`^${name}`) })
+const choose = (page: Page) => page.getByRole('button', { name: 'choose photos' }).click()
+const done = (page: Page) => page.getByRole('group', { name: 'who sees it' }).locator('..').getByRole('button', { name: 'done' }).click()
+const openSettings = (page: Page) => page.locator('.controls').getByRole('button', { name: 'settings' }).click()
 const picks = (page: Page) => page.locator('.rows .tile-btn').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-pressed') === 'true'))
 
 test('the front page switch changes what visitors see', async ({ page, request }) => {
@@ -50,6 +53,7 @@ test('the front page switch changes what visitors see', async ({ page, request }
   expect(await visitorStatus(request, media)).toBe(404)
 
   await lens(page, 'everyone').click()
+  await openSettings(page)
   const front = page.getByRole('checkbox', { name: 'on the front page' })
   await front.check()
   await expect.poll(() => visitorStatus(request, media)).toBe(200)
@@ -61,17 +65,19 @@ test('the front page switch changes what visitors see', async ({ page, request }
   // the view is kept across a reload
   await page.reload()
   await expect(lens(page, 'everyone')).toHaveAttribute('aria-pressed', 'true')
+  await openSettings(page)
   await expect(page.getByRole('checkbox', { name: 'on the front page' })).not.toBeChecked()
 })
 
-test('pick and preview what everyone sees', async ({ page, request }) => {
+test('choose and see what everyone sees', async ({ page, request }) => {
   await open(page, '/trip/lisbon-2025')
   // me: every photo, no marks, clicks open
   await expect(page.locator('.rows .tile')).toHaveCount(6)
   await expect(page.locator('.tick')).toHaveCount(0)
 
   await lens(page, 'everyone').click()
-  await expect(page.getByRole('button', { name: 'pick' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.tick')).toHaveCount(0)
+  await choose(page)
   expect(await picks(page)).toEqual([true, true, true, true, true, true])
 
   // a click takes a photo out instead of opening it; shift-click does the range
@@ -82,12 +88,12 @@ test('pick and preview what everyone sees', async ({ page, request }) => {
   await expect(lens(page, 'everyone')).toHaveText(/everyone\s*3/)
   await expect.poll(() => visitorStatus(request, '/media/lisbon-2025/l03/640')).toBe(404)
 
-  await page.getByRole('button', { name: 'preview' }).click()
+  await done(page)
   await expect(page.locator('.rows .tile')).toHaveCount(3)
   await expect(page.locator('.tick')).toHaveCount(0)
 
   // quick clicks all stick
-  await page.getByRole('button', { name: 'pick' }).click()
+  await choose(page)
   for (const i of [1, 2, 3]) await tile(page, i).locator('.tile-btn').click()
   await expect.poll(async () => {
     await page.reload()
@@ -113,6 +119,7 @@ test('a share link has its own photos and downloads', async ({ page, browser }) 
   const status = async (path: string) => (await friend.request.get(path)).status()
   await open(page, '/trip/korea-2025')
   await lens(page, 'friends').click()
+  await choose(page)
   expect(await picks(page)).toEqual([true, true, true, true, false])
   const k05 = `/media/korea-2025/k05/640?k=${SHARE_TOKEN}`
   const dl = `/download/korea-2025/k01?k=${SHARE_TOKEN}`
@@ -122,6 +129,8 @@ test('a share link has its own photos and downloads', async ({ page, browser }) 
   await tile(page, 4).locator('.tile-btn').click()
   await expect.poll(() => status(k05)).toBe(404)
 
+  await done(page)
+  await openSettings(page)
   const downloads = page.getByRole('checkbox', { name: 'allow downloads' })
   await expect(downloads).toBeChecked()
   await downloads.uncheck()
@@ -143,7 +152,8 @@ test('an ended link stops working until it gets 7 more days', async ({ page, bro
     await open(page, '/trip/korea-2025')
     await expect(lens(page, 'friends')).toHaveText(/friends\s*ended/)
     await lens(page, 'friends').click()
-    const more = page.locator('.link-more')
+    await openSettings(page)
+    const more = page.locator('.settings')
     await expect(more.getByText('ended 1 jan')).toBeVisible()
     await expect(page.getByRole('button', { name: 'copy link' })).toHaveCount(0)
     await more.getByRole('button', { name: '7 more days' }).click()
@@ -167,11 +177,13 @@ test('make, name, unlock, new password and delete a link', async ({ page, contex
   await name.fill('mum')
   await name.press('Enter')
   await expect(lens(page, 'mum')).toHaveAttribute('aria-pressed', 'true')
+  await choose(page)
   expect(await picks(page)).toEqual(Array(8).fill(false))
   await tile(page, 7).locator('.tile-btn').click()
   await expect(lens(page, 'mum')).toHaveText(/mum\s*1/)
+  await done(page) // a new link's settings start open
 
-  const more = page.locator('.link-more')
+  const more = page.locator('.settings')
   const copied = async (what: 'link' | 'password') => {
     await (what === 'link' ? page : more).getByRole('button', { name: `copy ${what}` }).click()
     await expect((what === 'link' ? page : more).getByRole('button', { name: 'copied' })).toBeVisible()
@@ -235,6 +247,97 @@ test('photo shortcuts take a photo off the public trip and make a cover', async 
     await page.reload()
     return tile(page, 0).locator('a').getAttribute('href')
   }).toBe('/trip/lisbon-2025/l01')
+})
+
+const tileIds = (page: Page) => page.locator('.rows .tile').evaluateAll((ts) => ts.map((t) => (t as HTMLElement).dataset.id!.slice(1)).join(' '))
+const stripIds = (page: Page, trip: string) =>
+  page.locator(`[data-strip="${trip}"] > a`).evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname.slice(-2)).join(' '))
+const middle = async (l: Locator) => {
+  const b = (await l.boundingBox())!
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2, left: b.x }
+}
+
+test('a photo held in a strip can be dragged into place, and a quick drag scrolls', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 900, height: 675 })
+  await open(page, '/')
+  const photo = (n: number) => page.locator('[data-strip="alps-2026"] > a').nth(n)
+  const strip = page.locator('[data-strip="alps-2026"]')
+  expect(await stripIds(page, 'alps-2026')).toBe('01 02 03 04 05 06 07')
+
+  await photo(0).hover() // waits for the curtain to finish fading
+  const a = await middle(photo(0))
+  const c = await middle(photo(2))
+  await page.mouse.move(a.x, a.y)
+  await page.mouse.down()
+  await expect(strip).toHaveAttribute('data-lift', 'up')
+  await page.mouse.move(c.x, a.y, { steps: 10 })
+  await page.waitForTimeout(100)
+  await page.mouse.up()
+  await expect.poll(() => stripIds(page, 'alps-2026')).toBe('02 03 01 04 05 06 07')
+  await expect(page).toHaveURL('/')
+  await expect(strip).not.toHaveAttribute('data-lift')
+
+  // visitors get the new order; the hidden a08 keeps its place at the end
+  const visitor = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage()
+  await expect.poll(async () => {
+    await open(visitor, '/')
+    return stripIds(visitor, 'alps-2026')
+  }).toBe('02 03 01 04 05 06 07')
+  await expect(visitor.locator('[data-order]')).toHaveCount(0)
+  await visitor.context().close()
+  await open(page, '/trip/alps-2026')
+  expect(await tileIds(page)).toBe('02 03 01 04 05 06 07 08')
+
+  // put it back, on the trip page, where a mouse needs no hold
+  await tile(page, 2).hover()
+  const from = await middle(tile(page, 2))
+  const to = await middle(tile(page, 0))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.left + 10, to.y, { steps: 10 })
+  await expect(tile(page, 0)).toHaveClass(/drop-before/)
+  await page.mouse.up()
+  await expect.poll(() => tileIds(page)).toBe('01 02 03 04 05 06 07 08')
+  await expect(page).toHaveURL('/trip/alps-2026')
+  await expect.poll(async () => {
+    await open(page, '/')
+    return stripIds(page, 'alps-2026')
+  }).toBe('01 02 03 04 05 06 07')
+
+  await photo(1).hover()
+  const b = await middle(photo(1))
+  await page.mouse.move(b.x, b.y)
+  await page.mouse.down()
+  await page.mouse.move(b.x - 200, b.y, { steps: 6 })
+  await page.mouse.up()
+  expect(await strip.evaluate((s) => s.scrollLeft)).toBeGreaterThan(100)
+  expect(await stripIds(page, 'alps-2026')).toBe('01 02 03 04 05 06 07')
+})
+
+test('photos can be ordered in what everyone sees', async ({ page }) => {
+  await open(page, '/trip/alps-2026')
+  await lens(page, 'everyone').click()
+  await expect(page.locator('.rows .tile')).toHaveCount(7)
+  const drag = async (i: number, j: number) => {
+    await tile(page, i).hover()
+    const from = await middle(tile(page, i))
+    const to = await middle(tile(page, j))
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.left + 10, to.y, { steps: 10 })
+    await page.waitForTimeout(60)
+    await page.mouse.up()
+  }
+  await drag(1, 0)
+  await expect.poll(() => tileIds(page)).toBe('02 01 03 04 05 06 07')
+  await page.waitForTimeout(500) // the tiles slide into place
+  await drag(1, 0)
+  await expect.poll(async () => {
+    await page.reload()
+    return tileIds(page)
+  }).toBe('01 02 03 04 05 06 07')
+  await lens(page, 'me').click()
+  await expect.poll(() => tileIds(page)).toBe('01 02 03 04 05 06 07 08')
 })
 
 test('places are saved', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byteRange, clampStart, songName, songType, validSeconds } from './song'
+import { byteRange, clampStart, readable, songName, songType, validSeconds } from './song'
 
 const bytes = (...b: (number | string)[]) => Buffer.concat([...b.map((x) => (typeof x === 'string' ? Buffer.from(x) : Buffer.from([x]))), Buffer.alloc(16)])
 
@@ -12,7 +12,15 @@ describe('songName', () => {
     ['99 Luftballons.mp3', '99 Luftballons'],
     ['1979.mp3', '1979'],
     ['.mp3', 'song'],
+    ['%e7%8e%8b%e8%8f%b2%20faye%20wong.mp3', '王菲 faye wong'],
+    ['100% pure.mp3', '100% pure'],
   ])('%s', (file, name) => expect(songName(file)).toBe(name))
+
+  it('reads stored names cut partway through a letter', () => {
+    expect(readable('%e7%8e%8b%e8%8f')).toBe('王')
+    expect(readable('%e7%8e%8b%20faye%2')).toBe('王 faye')
+    expect(readable('50%ff off')).toBe('50%ff off')
+  })
 
   it('joins letters macOS stores in parts', () => {
     const name = '기다린 만큼'

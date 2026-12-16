@@ -51,7 +51,7 @@ export default async function Home() {
                     {trip.places}
                   </span>
                 </div>
-                {photos.length > 0 && <Strip id={trip.slug} name={trip.name} first={i === trips.findIndex((t) => t.photos.length)} photos={photos.map((p) => ({ ...photoProps(trip, p, base), href: `${base}/${p.id}?from=home` }))} />}
+                {photos.length > 0 && <Strip order={owner} id={trip.slug} name={trip.name} first={i === trips.findIndex((t) => t.photos.length)} photos={photos.map((p) => ({ ...photoProps(trip, p, base), href: `${base}/${p.id}?from=home` }))} />}
               </section>
             )
           })}

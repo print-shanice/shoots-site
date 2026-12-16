@@ -179,13 +179,13 @@ html.curtained { overflow: hidden; }
 .scrub:hover .scrub-thumb, .strip-wrap:has(.dragging) .scrub-thumb { height: 4px; margin-top: -2px; }
 
 /* trip page */
-.trip-head { display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid var(--ink); padding: 22px 0 14px; margin-bottom: 24px; }
-.trip-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 40px; }
+.trip-head { display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid var(--ink); padding: 22px 0 10px; margin-bottom: 24px; }
+.trip-title { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .trip-title h1 { font-size: clamp(46px, 5.8vw, 86px); line-height: .9; }
+.trip-title p { margin-bottom: 4px; }
 .trip-title h1[contenteditable] { cursor: text; }
 .trip-title h1[contenteditable]:focus { outline: none; }
-.trip-title p, .places-input { margin-bottom: 8px; }
-.places-input { font: inherit; text-transform: inherit; color: var(--grey); border: 0; border-bottom: 1px solid transparent; padding: 4px 0; min-width: 280px; text-align: right; background: none; transition: border-color .2s ease; }
+.places-input { font: inherit; text-transform: inherit; color: var(--grey); border: 0; border-bottom: 1px solid transparent; padding: 4px 0; width: min(100%, 420px); background: none; transition: border-color .2s ease; }
 .places-input:hover { border-bottom-color: var(--line); }
 .places-input:focus { outline: none; border-bottom-color: var(--petrol); color: var(--ink); }
 .places-input::placeholder { color: var(--grey); }
@@ -203,8 +203,15 @@ html.curtained { overflow: hidden; }
 .tile > a { display: block; width: 100%; height: 100%; }
 .tile .frame img { transition: opacity .5s var(--ease), transform .8s var(--ease); }
 .tile > a:hover .frame img { transform: scale(1.015); }
-.tile.dragging { opacity: .4; }
-.tile.drop-before::before { content: ''; position: absolute; left: -8px; top: 0; bottom: 0; width: 3px; background: var(--petrol); z-index: 2; }
+.tile.drop-before::before, .tile.drop-after::before { content: ''; position: absolute; left: -8px; top: 0; bottom: 0; width: 3px; background: var(--petrol); z-index: 2; }
+.tile.drop-after::before { left: auto; right: -8px; }
+.tile.across::before { left: 0; right: 0; top: -8px; bottom: auto; width: auto; height: 3px; }
+.tile.across.drop-after::before { top: auto; bottom: -8px; }
+/* owner: a photo being dragged into place */
+[data-order] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.tile.up { z-index: 5; scale: .5; opacity: .92; cursor: grabbing; pointer-events: none; transition: scale .25s var(--ease), opacity .25s ease; }
+.tile.up .tools { opacity: 0; }
+.tile.up > a::after, .strip .frame.up::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--petrol); }
 .tile .tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; opacity: 0; transition: opacity .2s ease; z-index: 2; }
 .tile:hover .tools, .tile:focus-within .tools { opacity: 1; }
 .tools button { background: #fff; color: var(--petrol); border: 0; padding: 0 12px; min-height: 34px; font: 14px var(--sans); text-transform: lowercase; cursor: pointer; }
@@ -228,12 +235,10 @@ html.curtained { overflow: hidden; }
 /* owner: who sees what */
 .lenses { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
 .seg .n { color: var(--grey); font-size: 12px; }
-.modes { display: flex; align-items: center; gap: 20px; }
-.modes .count { display: none; }
-.audience .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
-.link-more { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 40px; margin-top: -6px; }
-.link-more .pair { display: inline-flex; align-items: center; gap: 0 24px; }
-.link-more .label { margin-right: 8px; }
+.settings { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 24px; margin-top: -10px; animation: view-in .35s var(--ease) both; }
+.settings .pair { display: inline-flex; align-items: center; gap: 0 12px; }
+.settings .label { margin-right: 8px; }
+.settings .name-input { margin-right: auto; }
 .name-input { font: inherit; text-transform: inherit; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 4px 0; width: 150px; background: none; transition: border-color .2s ease; }
 .name-input:focus { outline: none; border-bottom-color: var(--petrol); }
 .empty { padding: 24px 0; }
@@ -313,6 +318,12 @@ html.leaving .page .frame img { transition-property: transform; }
    the snap targets made it scroll the strip and jump back when the animation ended. */
 .strip-wrap .strip > a > .frame { transition: opacity .7s var(--ease), transform .9s var(--ease); transition-delay: calc(var(--i, 0) * 55ms + 80ms); }
 .hydrated .strip-wrap:not(.in) .strip > a > .frame { opacity: 0; transform: translateX(24px); transition: none; }
+/* owner: a photo lifted out of the strip, its neighbours making way. landing is LAND_MS in Strip.tsx */
+.strip-wrap .strip[data-lift] > a > .frame { transition: transform .28s var(--ease), opacity .2s ease; }
+.strip-wrap .strip[data-lift='up'] > a > .frame:not(.up) { opacity: .55; }
+.strip-wrap .strip[data-lift] > a > .frame.up { z-index: 3; }
+.strip-wrap .strip[data-lift='up'] > a > .frame.up { transition: none; cursor: grabbing; }
+.strip-wrap .strip[data-lift='still'] > a > .frame { transition: none; }
 .strip-wrap .scrub { transition: opacity .7s ease .45s; }
 .hydrated .strip-wrap:not(.in) .scrub { opacity: 0; transition: none; }
 
@@ -361,11 +372,8 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
   .lenses { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); gap: 22px; white-space: nowrap; }
   .lenses::-webkit-scrollbar { display: none; }
   .lenses > * { flex: none; }
-  .seg .n:not(.over), .audience .inline, .audience .total, .link-more { display: none; }
+  .seg .n:not(.over), .controls .not-phone, .settings { display: none; }
   .audience .end { width: 100%; }
-  .modes { gap: 20px; flex: 1; }
-  .modes .seg, .modes .text-btn { font-size: 13px; min-height: 40px; }
-  .modes .count { display: inline; margin-left: auto; font-size: 13px; }
   .tile .tick { left: auto; top: auto; right: 8px; bottom: 8px; }
   .pending .tile { width: 100%; height: auto; }
   .trip-delete .ask { width: 100%; padding-top: 10px; }
@@ -400,7 +408,7 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
   .contact-label { grid-column: 1 / -1; }
   .nav { gap: 20px; }
   .nav .not-phone { display: none; }
-  .places-input { text-align: left; min-width: 0; width: 100%; }
+  .places-input { width: 100%; }
   .controls .end { margin-left: 0; }
   .viewer-foot { grid-template-columns: 1fr 1fr; }
   .viewer-stage { margin: 0 calc(-1 * var(--pad)); }
