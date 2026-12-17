@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PhotoProps, SongProps } from '@/lib/access'
 import { around } from '@/lib/slideshow'
@@ -51,6 +51,16 @@ export default function Play({ name, photos: own, song }: { name: string; photos
       {playing && createPortal(<Show name={name} photos={playing} sound={sound.current} onDone={done} />, document.body)}
     </>
   )
+}
+
+/** The name's words as letters, each with the place of its first letter in the name. */
+function splitWords(name: string) {
+  let at = 0
+  return name.split(/\s+/).filter(Boolean).map((w) => {
+    const word = { letters: [...w], at }
+    at += word.letters.length + 1
+    return word
+  })
 }
 
 type Phase = 'title' | 'up' | 'gone' | 'photos' | 'end'
@@ -209,6 +219,7 @@ function Show({ name, photos, sound, onDone }: { name: string; photos: PhotoProp
     else wake()
   }
 
+  const words = splitWords(name)
   const live = phase === 'photos'
   const titled = phase === 'title' || phase === 'up' || phase === 'gone'
   const cls = ['show', shown && 'in', (awake || !running) && 'awake', waiting && 'waiting'].filter(Boolean).join(' ')
@@ -232,8 +243,15 @@ function Show({ name, photos, sound, onDone }: { name: string; photos: PhotoProp
         ))}
         {titled && (
           <div className={`show-title ${phase}`}>
-            <h2 className="serif" aria-label={name}>
-              {[...name].map((ch, i) => <span key={i} aria-hidden="true" style={{ '--i': i } as React.CSSProperties}>{ch === ' ' ? ' ' : ch}</span>)}
+            <h2 className="serif" aria-label={name} style={{ '--longest': Math.max(...words.map((w) => w.letters.length)) } as React.CSSProperties}>
+              {words.map(({ letters, at }) => (
+                <Fragment key={at}>
+                  {at > 0 && ' '}
+                  <span className="word" aria-hidden="true">
+                    {letters.map((ch, i) => <span key={i} className="ch" style={{ '--i': at + i } as React.CSSProperties}>{ch}</span>)}
+                  </span>
+                </Fragment>
+              ))}
             </h2>
           </div>
         )}

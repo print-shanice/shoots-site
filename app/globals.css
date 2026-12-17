@@ -486,11 +486,13 @@ html.showing { overflow: hidden; scrollbar-gutter: auto; }
 .show-stage > img.out { opacity: 0; z-index: 2; transition: opacity 1.4s var(--glide); }
 .show-rabbits { position: absolute; left: 50%; top: 50%; z-index: 4; width: clamp(160px, 24vmin, 224px); translate: -50% -50%; filter: invert(1); opacity: 0; transition: opacity .3s ease; pointer-events: none; }
 .show.waiting .show-rabbits { opacity: 1; }
-.show-title { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; transition: opacity .9s var(--glide); }
+.show-title { position: absolute; inset: 0; z-index: 3; padding: 0 var(--pad); display: flex; align-items: center; justify-content: center; transition: opacity .9s var(--glide); }
 .show-title.gone { opacity: 0; }
-.show-title h2 { font-size: clamp(64px, 12vw, 210px); line-height: .9; white-space: nowrap; }
-.show-title span { display: inline-block; opacity: 0; transform: translateY(.3em); transition: none; }
-.show-title:is(.up, .gone) span { opacity: 1; transform: none; transition: opacity 1s var(--glide), transform 1s var(--glide); transition-delay: calc(var(--i) * 60ms); }
+/* long names break between words; a word wider than the screen shrinks to fit */
+.show-title h2 { font-size: min(clamp(64px, 12vw, 210px), (100vw - 2 * var(--pad)) / (var(--longest) * .48)); line-height: .9; text-align: center; text-wrap: balance; }
+.show-title .word { display: inline-block; white-space: nowrap; }
+.show-title .ch { display: inline-block; opacity: 0; transform: translateY(.3em); transition: none; }
+.show-title:is(.up, .gone) .ch { opacity: 1; transform: none; transition: opacity 1s var(--glide), transform 1s var(--glide); transition-delay: calc(var(--i) * 60ms); }
 .show-foot { position: relative; flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0 20px; min-height: 64px; padding: 0 var(--pad) env(safe-area-inset-bottom); }
 .show-place { grid-column: 2; font-size: 22px; line-height: 1; color: #d6d6d6; white-space: nowrap; opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform 0s .35s; }
 .show-place.on { opacity: 1; transform: none; transition: opacity 1.2s var(--glide), transform 1.2s var(--glide); }
