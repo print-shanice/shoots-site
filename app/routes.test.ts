@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/serve', () => ({ servePhoto: vi.fn(async () => new Response('ok')) }))
@@ -64,5 +65,13 @@ describe('manifest', () => {
     // a saved share link must open itself, not the front page
     expect(m.start_url).toBeUndefined()
     expect(m.icons?.length).toBeGreaterThan(0)
+  })
+  it('only lists png icons that exist, since safari rejects svg ones', () => {
+    for (const { src, type } of manifest().icons ?? []) {
+      expect(type).toBe('image/png')
+      expect(existsSync(`app${src}`)).toBe(true)
+    }
+    expect(existsSync('app/favicon.ico')).toBe(true)
+    expect(existsSync('app/icon.svg')).toBe(false)
   })
 })

@@ -26,6 +26,13 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   agentRules: false,
   experimental: { agentUpgrade: false },
+  // addresses iOS tries without reading the page's link tags
+  async rewrites() {
+    return [
+      { source: '/apple-touch-icon.png', destination: '/apple-icon.png' },
+      { source: '/apple-touch-icon-precomposed.png', destination: '/apple-icon.png' },
+    ]
+  },
   async headers() {
     return [
       {
