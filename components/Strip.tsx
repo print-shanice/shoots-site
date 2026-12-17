@@ -18,8 +18,9 @@ export default function Strip({ photos: given, name, first, id, order = false }:
   const row = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLSpanElement>(null)
-  // scroll progress (0-1) and whether the row overflows
-  const [bar, setBar] = useState({ at: 0, fits: true })
+  // whether the row overflows; the thumb's place is set on it directly, so scrolling doesn't re-render the strip
+  const [fits, setFits] = useState(true)
+  const at = useRef(0)
   const [dragging, setDragging] = useState(false)
   const prefetch = usePrefetch()
   const glide = useRef(0)
@@ -31,7 +32,9 @@ export default function Strip({ photos: given, name, first, id, order = false }:
     const el = row.current
     if (!el || !el.scrollWidth) return
     const room = el.scrollWidth - el.clientWidth
-    setBar({ at: room > 1 ? Math.min(1, Math.max(0, el.scrollLeft / room)) : 0, fits: room <= 1 })
+    at.current = room > 1 ? Math.min(1, Math.max(0, el.scrollLeft / room)) : 0
+    thumb.current?.style.setProperty('--at', at.current.toFixed(4))
+    setFits(room <= 1)
   }, [])
 
   useEffect(() => {
@@ -243,9 +246,9 @@ export default function Strip({ photos: given, name, first, id, order = false }:
           )
         })}
       </div>
-      {!bar.fits && (
+      {!fits && (
         <div className="scrub" ref={track} onPointerDown={onTrackDown} aria-hidden="true">
-          <span className="scrub-thumb" ref={thumb} style={{ ['--at' as string]: bar.at }} />
+          <span className="scrub-thumb" ref={thumb} style={{ ['--at' as string]: at.current }} />
         </div>
       )}
     </div>

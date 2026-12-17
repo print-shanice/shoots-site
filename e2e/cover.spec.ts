@@ -46,7 +46,7 @@ test('one small scroll glides to the trips, and one back up returns to the photo
   await expect(page.locator('.mast')).not.toHaveClass(/landed/)
 })
 
-test('a trackpad flick moves one step, and a long flick up through the trips carries on to the photo', async ({ page }) => {
+test('a flick that stops over the photo glides on to the trips, and a long flick up through the trips carries on to the photo', async ({ page }) => {
   await open(page, '/')
   await page.mouse.move(600, 300)
   const flick = async (dy: number, n = 30) => {
@@ -74,7 +74,7 @@ test('a trackpad flick moves one step, and a long flick up through the trips car
   expect(ys.every((v, i) => i === 0 || v <= ys[i - 1] + 1)).toBe(true)
 })
 
-test('a sideways swipe at the top of the trips is left to the strip, even if it starts slightly upwards', async ({ page }) => {
+test('wheel events are never held back, sideways or not', async ({ page }) => {
   await open(page, '/')
   await page.keyboard.press('ArrowDown')
   await rests(page, 'trips')
@@ -93,28 +93,23 @@ test('a sideways swipe at the top of the trips is left to the strip, even if it 
     await page.waitForTimeout(16)
   }
   const held = await page.evaluate(() => (window as Window & { held?: boolean[] }).held!)
-  // only the unclear first nudge is held; once the swipe is plainly sideways, the strip gets it
-  expect(held.slice(1)).toEqual(held.slice(1).map(() => false))
-  await rests(page, 'trips')
+  expect(held.length).toBeGreaterThan(0)
+  expect(held.every((h) => !h)).toBe(true)
 })
 
-test('scrolling down right after gliding up, while momentum is still running, glides back down', async ({ page }) => {
+test('a scroll during a glide takes over from it', async ({ page }) => {
   await open(page, '/')
-  await page.keyboard.press('ArrowDown')
-  await rests(page, 'trips')
   await page.mouse.move(600, 300)
-  await page.waitForTimeout(300)
-  // a flick up whose momentum outlasts the glide
-  for (let i = 0; i < 100; i++) {
-    await page.mouse.wheel(0, -Math.max(1, 40 * (1 - i / 100)))
+  await page.keyboard.press('ArrowDown')
+  await page.waitForTimeout(400)
+  const mid = await y(page)
+  expect(mid).toBeGreaterThan(0)
+  expect(mid).toBeLessThan(await land(page))
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, -20)
     await page.waitForTimeout(16)
   }
-  // then, with no pause, a new swipe down
-  for (let i = 0; i < 8; i++) {
-    await page.mouse.wheel(0, 4 + i * 6)
-    await page.waitForTimeout(16)
-  }
-  await rests(page, 'trips')
+  await rests(page, 'cover')
 })
 
 test('keys step between the photo and the trips', async ({ page }) => {
@@ -168,13 +163,49 @@ test.describe('on a phone', () => {
     return held
   }, [from, to])
 
-  test('a swipe up glides to the trips and a swipe down back to the photo', async ({ page }) => {
+  // synthetic touches don't scroll the page, so these move it as the browser would under the finger
+  const touch = (page: Page, type: 'touchstart' | 'touchend') => page.evaluate((type) => {
+    const target = document.elementFromPoint(200, 300)!
+    const t = new Touch({ identifier: 1, target, clientX: 200, clientY: 300 })
+    target.dispatchEvent(new TouchEvent(type, { touches: type === 'touchstart' ? [t] : [], bubbles: true, cancelable: true }))
+  }, type)
+  const drag = async (page: Page, top: number) => {
+    await touch(page, 'touchstart')
+    await page.evaluate((top) => window.scrollTo(0, top), top)
+    await page.waitForTimeout(400)
+    // nothing moves while the finger is still down
+    expect(await y(page)).toBe(top)
+    await touch(page, 'touchend')
+  }
+
+  test('a vertical swipe over the photo is never held back', async ({ page }) => {
     await open(page, '/')
-    await swipe(page, [200, 500], [200, 440])
+    expect(await swipe(page, [200, 500], [200, 440])).toBe(false)
+  })
+
+  test('a swipe let go over the photo glides on the way it went, and a nudge goes back', async ({ page }) => {
+    await open(page, '/')
+    await drag(page, 120)
     await rests(page, 'trips')
     await page.waitForTimeout(300)
-    await swipe(page, [200, 200], [200, 280])
+    const end = await land(page)
+    await drag(page, end - 150)
     await rests(page, 'cover')
+    await page.waitForTimeout(300)
+    await drag(page, 30)
+    await rests(page, 'cover')
+  })
+
+  test('a touch stops a glide where it is', async ({ page }) => {
+    await open(page, '/')
+    await page.keyboard.press('ArrowDown')
+    await page.waitForTimeout(400)
+    await touch(page, 'touchstart')
+    const at = await y(page)
+    await page.waitForTimeout(400)
+    expect(await y(page)).toBe(at)
+    await touch(page, 'touchend')
+    await rests(page, 'trips')
   })
 
   test('a sideways swipe on a strip leaves the page where it is', async ({ page }) => {

@@ -7,8 +7,8 @@ import { READY_EVENT } from './Curtain'
 
 const DRIFT = 0.6 // the held name rises at this fraction of the scroll while the page's edge passes through it
 const GLIDE_MS = 1300
-const GESTURE_GAP = 140 // ms between wheel events that still belong to one gesture
-const NEAR = 48 // px off a resting point that settles back to it
+const SETTLE_MS = 160 // ms without scrolling, and no finger down, before a scroll counts as stopped
+const NEAR = 48 // px a finger can move the page off a resting point and have it go back
 
 /** cubic-bezier(x1, y1, x2, y2) as a function of progress, solved with Newton's method. */
 function bezier(x1: number, y1: number, x2: number, y2: number) {
@@ -38,7 +38,7 @@ function Letters({ word }: { word: string }) {
 
 /** Full-screen opening photo on the front page. The page (.cover-sheet) slides up over it; the name, held
  *  on the photo, turns from white to ink as the page's edge passes through it and becomes the masthead.
- *  The photo and the top of the trips are the only resting points: one scroll, swipe or key glides between them. */
+ *  The photo and the top of the trips are the only resting points: a scroll that stops between them glides on. */
 export default function Cover({ src, srcSet, width, height, href, text, focus, phoneFocus }: CoverProps & { focus: string; phoneFocus: string }) {
   const coverRef = useRef<HTMLElement>(null)
   const heldRef = useRef<HTMLDivElement>(null)
@@ -66,20 +66,24 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
 
     let base = 0
     let tall = 0
+    let wide = 0
+    // reads first, then writes, so a scroll frame lays out once
     const frame = () => {
       const edgeTop = sheet.getBoundingClientRect().top
+      const nameTop = name.getBoundingClientRect().top
       const d = Math.max(0, base + tall - edgeTop)
-      cover.style.setProperty('--covered', Math.min(1, window.scrollY / Math.max(1, land())).toFixed(3))
-      place.style.opacity = String(Math.max(0, 1 - d / (tall * 0.4)))
+      const covered = Math.min(1, window.scrollY / Math.max(1, edgeTop + window.scrollY))
       const top = base - d * drift
       // the masthead has reached the held name: hand over, so the name scrolls with the page from here
-      const here = name.getBoundingClientRect().top <= top + 0.5
+      const here = nameTop <= top + 0.5
+      cover.style.setProperty('--covered', covered.toFixed(3))
+      place.style.opacity = String(Math.max(0, 1 - d / (tall * 0.4)))
       held.classList.toggle('gone', here)
       mast.classList.toggle('landed', here)
       if (here) return
       held.style.transform = `translateY(${-d * drift}px)`
       const edge = edgeTop - top
-      const w = held.offsetWidth + 400
+      const w = wide + 400
       light.style.clipPath = `polygon(-200px -400px, ${w}px -400px, ${w}px ${edge}px, -200px ${edge}px)`
       dark.style.clipPath = `polygon(-200px ${edge}px, ${w}px ${edge}px, ${w}px 4000px, -200px 4000px)`
     }
@@ -88,185 +92,93 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
       const r = held.getBoundingClientRect()
       base = r.top
       tall = r.height
+      wide = r.width
       frame()
     }
 
-    let gliding = false
+    // Scrolling is the browser's own: wheel, trackpad, swipe and their momentum are never held back.
+    // Only once a scroll has come to rest partway over the photo does the page glide on to a resting point,
+    // and any new input takes over from that glide at once.
     let raf = 0
-    let target = 0
-    // a new step in the other direction turns a glide around
-    // The page's own scrolling is off while a glide runs, so momentum the browser won't let us cancel (a
-    // trackpad flick or a swipe that began as a normal scroll) can't pull against it; scrollTo still works.
-    const lock = (on: boolean) => { root.style.overflow = on ? 'hidden' : '' }
-    const glideTo = (y: number, turn = false) => {
-      if (gliding && !(turn && y !== target)) return
+    let gliding = false
+    const stop = () => {
       cancelAnimationFrame(raf)
       gliding = false
+    }
+    const glideTo = (y: number) => {
+      stop()
       const from = window.scrollY
       const dist = y - from
-      if (!dist) return lock(false)
-      if (still || Math.abs(dist) < 2) {
-        lock(false)
-        return window.scrollTo(0, y)
-      }
+      if (Math.abs(dist) < 1) return
+      if (still) return window.scrollTo(0, y)
       gliding = true
-      target = y
-      lock(true)
+      const ms = 450 + (GLIDE_MS - 450) * Math.min(1, Math.abs(dist) / Math.max(1, land()))
       const t0 = performance.now()
       const step = (now: number) => {
-        const t = Math.min(1, (now - t0) / GLIDE_MS)
+        const t = Math.min(1, (now - t0) / ms)
         window.scrollTo(0, from + dist * glideCurve(t))
         if (t < 1) raf = requestAnimationFrame(step)
-        else {
-          gliding = false
-          lock(false)
-        }
+        else gliding = false
       }
       raf = requestAnimationFrame(step)
     }
-    // where one step from here goes, or null where the page scrolls as usual
-    const towards = (down: boolean) => {
+
+    let fingers = 0
+    let touched = false // the last scroll came from a finger: one barely moved off a resting point goes back
+    let lastY = window.scrollY
+    let goingUp = false
+    let settle = 0
+    const rest = () => {
+      if (gliding || fingers || busy()) return
       const y = window.scrollY
       const end = land()
-      if (down && y < end - 1) return end
-      if (!down && y > 0 && y <= end + 1) return 0
-      return null
+      if (y <= 0 || y >= end) return
+      if (touched && y < NEAR) glideTo(0)
+      else if (touched && end - y < NEAR) glideTo(end)
+      else glideTo(goingUp ? 0 : end)
     }
-
-    // One wheel gesture, trackpad momentum included, moves at most one step. A gesture is sideways (a strip's)
-    // or vertical only once its deltas say so clearly; until then vertical deltas over the cover are held back.
-    // Browsers only let the first event of a gesture cancel the rest, so it is held rather than let through.
-    type Gesture = { last: number; abs: number; peak: number; sx: number; sy: number; axis: 'x' | 'y' | null; done: boolean }
-    const fresh = (): Gesture => ({ last: 0, abs: 0, peak: 0, sx: 0, sy: 0, axis: null, done: false })
-    let g = fresh()
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return
-      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1
-      const dx = e.deltaX * k
-      const dy = e.deltaY * k
-      const abs = Math.abs(dy)
-      const now = performance.now()
-      // a new gesture: after a pause, a turn, or deltas growing again once they had died down (momentum only shrinks)
-      const turned = abs > 2 && Math.sign(dy) !== Math.sign(g.sy) && Math.abs(g.sy) > 2
-      const again = g.abs < g.peak * 0.6 && abs > g.abs * 1.5 + 2
-      if (now - g.last > GESTURE_GAP || turned || again) g = fresh()
-      g.last = now
-      g.abs = abs
-      g.peak = Math.max(g.peak, abs)
-      g.sx += dx
-      g.sy += dy
-      if (!g.axis) {
-        if (Math.abs(g.sx) > Math.abs(g.sy)) g.axis = 'x'
-        else if (Math.abs(g.sy) >= 8 && Math.abs(g.sy) >= 2 * Math.abs(g.sx)) g.axis = 'y'
-      }
-      if (g.axis === 'x') return
-      if (busy()) return e.preventDefault()
+    const later = () => {
+      clearTimeout(settle)
+      settle = window.setTimeout(rest, SETTLE_MS)
+    }
+    const onScroll = () => {
+      frame()
       const y = window.scrollY
-      const end = land()
-      const down = g.sy > 0
-      if (gliding) {
-        e.preventDefault()
-        if (g.axis === 'y' && !g.done) {
-          g.done = true
-          glideTo(down ? end : 0, true)
-        }
-        return
-      }
-      if (g.done) {
-        if (y <= end + 1) e.preventDefault()
-        return
-      }
-      if (y > end + 1) {
-        // coming up through the trips and past their top: carry on to the photo
-        if (dy < 0 && y + dy < end) {
-          if (e.cancelable) e.preventDefault()
-          g.done = true
-          glideTo(0)
-        }
-        return
-      }
-      const to = towards(down)
-      if (to === null) return
-      e.preventDefault()
-      if (g.axis !== 'y') return
-      g.done = true
-      glideTo(to)
+      if (y !== lastY) goingUp = y < lastY
+      lastY = y
+      if (!gliding) later()
     }
-
+    const onWheel = () => {
+      stop()
+      touched = false
+    }
+    const onPointer = (e: PointerEvent) => {
+      stop()
+      if (e.pointerType !== 'touch') touched = false
+    }
+    const onTouchStart = (e: TouchEvent) => {
+      stop()
+      fingers = e.touches.length
+      touched = true
+      clearTimeout(settle)
+    }
+    const onTouchEnd = (e: TouchEvent) => {
+      fingers = e.touches.length
+      if (!fingers) later()
+    }
+    // keys step between the two resting points in one glide; below the trips' top they scroll as usual
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as Element | null)?.closest?.('input, textarea, select, button, [contenteditable]')) return
       const down = e.key === 'ArrowDown' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)
       const up = e.key === 'ArrowUp' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)
-      if (!down && !up) return
-      if (busy()) return e.preventDefault()
-      if (gliding) {
-        e.preventDefault()
-        return glideTo(down ? land() : 0, true)
-      }
-      const to = towards(down)
-      if (to === null) return
-      e.preventDefault()
-      glideTo(to)
-    }
-
-    // A swipe is decided once it has moved 10 px: clearly vertical ones over the cover are taken over, anything
-    // else (a strip, a diagonal start) is left to the browser. A swipe that is already scrolling natively can't
-    // be cancelled; the settle below finishes it once its momentum has run out.
-    let touch: { x: number; y: number; dy: number; decided: boolean; owned: boolean } | null = null
-    const onTouchStart = (e: TouchEvent) => {
-      const t = e.touches[0]
-      touch = e.touches.length > 1 || (e.target as Element | null)?.closest?.('.grip, .scrub')
-        ? null
-        : { x: t.clientX, y: t.clientY, dy: 0, decided: false, owned: false }
-    }
-    const onTouchMove = (e: TouchEvent) => {
-      if (!touch) return
-      const t = e.touches[0]
-      const dx = touch.x - t.clientX
-      touch.dy = touch.y - t.clientY
-      if (!touch.decided) {
-        if (Math.abs(dx) + Math.abs(touch.dy) < 10) return
-        touch.decided = true
-        const vertical = Math.abs(touch.dy) > 1.5 * Math.abs(dx)
-        touch.owned = vertical && e.cancelable && !busy() && (gliding || towards(touch.dy > 0) !== null)
-      }
-      if (touch.owned && e.cancelable) e.preventDefault()
-    }
-    const onTouchEnd = () => {
-      if (touch?.owned && Math.abs(touch.dy) > 10) {
-        if (gliding) glideTo(touch.dy > 0 ? land() : 0, true)
-        else {
-          const to = towards(touch.dy > 0)
-          if (to !== null) glideTo(to)
-        }
-      } else if (touch && !gliding && Math.abs(touch.dy) > 10) {
-        // a swipe the browser scrolled that was let go over the photo: glide on the way it was going
-        const y = window.scrollY
-        const end = land()
-        if (y > 0 && y < end - 1) glideTo(touch.dy > 0 ? end : 0)
-      }
-      touch = null
-    }
-
-    // anything else that stops between the two (the scrollbar, a fling, a resize) settles: back to the nearer end
-    // when it has barely moved off it, otherwise on the way it was going
-    let settle = 0
-    let lastY = window.scrollY
-    let goingUp = false
-    const onScroll = () => {
-      frame()
+      if ((!down && !up) || busy()) return
       const y = window.scrollY
-      // momentum from the trips (a fling, page up) running up past their top: glide on to the photo
-      if (!gliding && !touch && !busy() && y < lastY && lastY >= land() - 1 && y < land() - 1) glideTo(0)
-      if (y !== lastY) goingUp = y < lastY
-      lastY = y
-      clearTimeout(settle)
-      settle = window.setTimeout(() => {
-        const y = window.scrollY
-        const end = land()
-        if (gliding || touch || busy() || y <= 0 || y >= end) return
-        glideTo(end - y < NEAR ? end : y < NEAR ? 0 : goingUp ? 0 : end)
-      }, 160)
+      const end = land()
+      if (down && y < end - 1) glideTo(end)
+      else if (up && y > 0 && y <= end + 1) glideTo(0)
+      else return stop()
+      touched = false
+      e.preventDefault()
     }
 
     // the page arrives as one sheet: what lands on screen with it is already there, so only what lies further down rises in
@@ -291,23 +203,22 @@ export default function Cover({ src, srcSet, width, height, href, text, focus, p
     document.fonts?.ready.then(measure)
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', measure)
-    window.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('wheel', onWheel, { passive: true })
+    window.addEventListener('pointerdown', onPointer, { passive: true })
     window.addEventListener('keydown', onKey)
     window.addEventListener('touchstart', onTouchStart, { passive: true })
-    window.addEventListener('touchmove', onTouchMove, { passive: false })
     window.addEventListener('touchend', onTouchEnd, { passive: true })
     window.addEventListener('touchcancel', onTouchEnd, { passive: true })
     return () => {
       window.removeEventListener(READY_EVENT, enter)
-      cancelAnimationFrame(raf)
-      lock(false)
+      stop()
       clearTimeout(settle)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', measure)
       window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('touchstart', onTouchStart)
-      window.removeEventListener('touchmove', onTouchMove)
       window.removeEventListener('touchend', onTouchEnd)
       window.removeEventListener('touchcancel', onTouchEnd)
     }

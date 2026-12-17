@@ -72,7 +72,9 @@ h1, h2, p, figure { margin: 0; font-weight: 400; }
 .page.has-cover { padding: 0; }
 .cover { position: sticky; top: 0; z-index: 0; flex: none; height: 100vh; height: 100svh; overflow: hidden; }
 .cover .frame { position: absolute; inset: 0; }
-.cover .frame img { object-position: var(--focus); filter: brightness(calc(1 - var(--covered, 0) * .35)); }
+.cover .frame img { object-position: var(--focus); }
+/* dims as the page covers it: an overlay's opacity, not a filter, so the photo isn't repainted every frame */
+.cover .frame::after { content: ''; position: absolute; inset: 0; background: #000; opacity: calc(var(--covered, 0) * .35); will-change: opacity; pointer-events: none; }
 .cover-place { position: absolute; right: var(--pad); bottom: 40px; font-size: 13px; color: #fff; }
 .cover-place:hover { color: #fff; }
 .cover-place span { transition: opacity 1.2s var(--ease) .6s; }
