@@ -69,35 +69,39 @@ h1, h2, p, figure { margin: 0; font-weight: 400; }
 
 /* front page cover: the photo stays still, edge to edge, while the page (.cover-sheet) slides up over it.
    The held name sits on the photo, white above the page's edge and ink below it, until the masthead takes it over. */
-.page.has-cover { padding: 0; }
-.cover { position: sticky; top: 0; z-index: 0; flex: none; height: 100vh; height: 100svh; overflow: hidden; }
-.cover .frame { position: absolute; inset: 0; }
-.cover .frame img { object-position: var(--focus); }
-/* dims as the page covers it: an overlay's opacity, not a filter, so the photo isn't repainted every frame */
-.cover .frame::after { content: ''; position: absolute; inset: 0; background: #000; opacity: calc(var(--covered, 0) * .35); will-change: opacity; pointer-events: none; }
-.cover-place { position: absolute; right: var(--pad); bottom: 40px; font-size: 13px; color: #fff; }
-.cover-place:hover { color: #fff; }
-.cover-place span { transition: opacity 1.2s var(--ease) .6s; }
-.hydrated .cover-place:not(.in) span { opacity: 0; transition: none; }
-.held { display: none; position: fixed; z-index: 5; left: var(--pad); bottom: 30px; pointer-events: none; }
-.hydrated .held { display: block; }
-.held.gone { visibility: hidden; }
-.held-name { font-size: var(--mast-size); line-height: .86; letter-spacing: -1px; white-space: nowrap; }
-.held-name + .held-name { position: absolute; inset: 0; }
-.held-name.light { color: #fff; }
-.held-name.dark { color: var(--ink); }
-.held-name span { display: inline-block; transition: transform 1s var(--ease), opacity .8s var(--ease); transition-delay: calc(var(--i) * 55ms + 80ms); }
-.hydrated .held-in:not(.in) .held-name span { opacity: 0; transform: translateY(.35em); transition: none; }
-.cover-sheet { position: relative; z-index: 1; background: #fff; padding: calc(26px + var(--top-clear)) var(--pad) 88px; }
-/* the masthead's name is the held one, already in place; its rule draws in and the nav fades in once it lands */
-.hydrated .has-cover .mast:not(.in) h1 span { opacity: 1; transform: none; }
-.has-cover .mast { position: relative; border-bottom-color: transparent; }
-.has-cover .mast::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--ink); }
-.hydrated .has-cover .mast::after { transform: scaleX(0); transform-origin: left; transition: transform .8s var(--glide); }
-.hydrated .has-cover .mast .nav { opacity: 0; transition: opacity .5s var(--ease); }
-.hydrated .has-cover .mast:not(.landed) h1 { visibility: hidden; }
-.hydrated .has-cover .mast.landed::after { transform: none; }
-.hydrated .has-cover .mast.landed .nav { opacity: 1; transition-delay: .3s; }
+.cover, .held { display: none; }
+/* not on phones, upright or on their side; keep in step with COVER_MEDIA in Cover.tsx */
+@media (min-width: 701px) and (min-height: 501px), (min-width: 701px) and (hover: hover) and (pointer: fine) {
+  .page.has-cover { padding: 0; }
+  .cover { display: block; position: sticky; top: 0; z-index: 0; flex: none; height: 100vh; height: 100svh; overflow: hidden; }
+  .cover .frame { position: absolute; inset: 0; }
+  .cover .frame img { object-position: var(--focus); }
+  /* dims as the page covers it: an overlay's opacity, not a filter, so the photo isn't repainted every frame */
+  .cover .frame::after { content: ''; position: absolute; inset: 0; background: #000; opacity: calc(var(--covered, 0) * .35); will-change: opacity; pointer-events: none; }
+  .cover-place { position: absolute; right: var(--pad); bottom: 40px; font-size: 13px; color: #fff; }
+  .cover-place:hover { color: #fff; }
+  .cover-place span { transition: opacity 1.2s var(--ease) .6s; }
+  .hydrated .cover-place:not(.in) span { opacity: 0; transition: none; }
+  .held { position: fixed; z-index: 5; left: var(--pad); bottom: 30px; pointer-events: none; }
+  .hydrated .held { display: block; }
+  .held.gone { visibility: hidden; }
+  .held-name { font-size: var(--mast-size); line-height: .86; letter-spacing: -1px; white-space: nowrap; }
+  .held-name + .held-name { position: absolute; inset: 0; }
+  .held-name.light { color: #fff; }
+  .held-name.dark { color: var(--ink); }
+  .held-name span { display: inline-block; transition: transform 1s var(--ease), opacity .8s var(--ease); transition-delay: calc(var(--i) * 55ms + 80ms); }
+  .hydrated .held-in:not(.in) .held-name span { opacity: 0; transform: translateY(.35em); transition: none; }
+  .cover-sheet { position: relative; z-index: 1; background: #fff; padding: calc(26px + var(--top-clear)) var(--pad) 88px; }
+  /* the masthead's name is the held one, already in place; its rule draws in and the nav fades in once it lands */
+  .hydrated .has-cover .mast:not(.in) h1 span { opacity: 1; transform: none; }
+  .has-cover .mast { position: relative; border-bottom-color: transparent; }
+  .has-cover .mast::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--ink); }
+  .hydrated .has-cover .mast::after { transform: scaleX(0); transform-origin: left; transition: transform .8s var(--glide); }
+  .hydrated .has-cover .mast .nav { opacity: 0; transition: opacity .5s var(--ease); }
+  .hydrated .has-cover .mast:not(.landed) h1 { visibility: hidden; }
+  .hydrated .has-cover .mast.landed::after { transform: none; }
+  .hydrated .has-cover .mast.landed .nav { opacity: 1; transition-delay: .3s; }
+}
 
 /* photo frame: loader background until the image loads, then the image fades in */
 .frame { display: block; position: relative; overflow: hidden; background: #f7f6f8 url(/loading.webp) center / auto min(44px, 40%) no-repeat; }
@@ -426,10 +430,6 @@ html[data-glide="back"]::view-transition-new(root) { animation: .45s ease .2s bo
     --strip-h: clamp(150px, min(calc((100svh - var(--above) - 16px) / 2 - var(--chrome)), calc((100vw - var(--pad)) * .58)), 320px);
   }
   .page { padding-top: calc(16px + var(--top-clear)); }
-  .cover-sheet { padding-top: calc(16px + var(--top-clear)); }
-  .cover .frame img { object-position: var(--phone-focus); }
-  .held { bottom: 24px; }
-  .cover-place { right: auto; left: var(--pad); bottom: calc(24px + var(--mast-size) * .86 + 10px); }
   .chapter { gap: 10px; padding-bottom: 4px; }
   .scrub { height: 12px; }
   /* strips run edge to edge and settle on a whole photo */

@@ -5,6 +5,7 @@ import { open, settled } from './helpers'
 
 const y = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
 const land = (page: Page) => page.evaluate(() => Math.round(document.querySelector('.cover-sheet')!.getBoundingClientRect().top + window.scrollY))
+const source = (page: Page) => page.locator('.cover .frame img').evaluate((i: HTMLImageElement) => i.currentSrc)
 /** Waits until the page has stopped at one of the two resting points. */
 async function rests(page: Page, at: 'cover' | 'trips') {
   const end = at === 'cover' ? 0 : await land(page)
@@ -20,7 +21,8 @@ test.beforeEach(async ({ page }) => {
 test('the front page opens on the cover photo with the name on it and nothing else', async ({ page }) => {
   await open(page, '/')
   const cover = page.locator('.cover .frame img')
-  await expect(cover).toHaveAttribute('src', /\/media\/alps-2026\/a01\//)
+  await expect(cover).toBeVisible()
+  expect(await source(page)).toMatch(/\/media\/alps-2026\/a01\//)
   await expect(page.getByRole('link', { name: 'gornergrat · alps 2026' })).toHaveAttribute('href', '/trip/alps-2026')
   await expect(page.locator('.held')).toBeVisible()
   // the masthead and contact wait below the fold
@@ -149,8 +151,8 @@ test('with reduced motion the step is instant', async ({ page }) => {
   expect(await y(page)).toBe(await land(page))
 })
 
-test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true })
+test.describe('on a tablet', () => {
+  test.use({ hasTouch: true, isMobile: true })
 
   const swipe = (page: Page, from: [number, number], to: [number, number]) => page.evaluate(([from, to]) => {
     const target = document.elementFromPoint(from[0], from[1])!
@@ -219,5 +221,57 @@ test.describe('on a phone', () => {
     expect(await swipe(page, at, [at[0] - 50, at[1] + 60])).toBe(false)
     await page.waitForTimeout(400)
     expect(await y(page)).toBe(await land(page))
+  })
+})
+
+test('the photo is sharp in a tall window, where its height decides its size', async ({ page }) => {
+  await page.setViewportSize({ width: 750, height: 1130 })
+  await open(page, '/')
+  // naturalWidth is the width the file was picked for, from sizes
+  const [picked, drawn] = await page.locator('.cover .frame img').evaluate((i: HTMLImageElement) => [i.naturalWidth, (i.offsetHeight * i.naturalWidth) / i.naturalHeight])
+  expect(picked).toBeGreaterThanOrEqual(Math.floor(drawn) - 1)
+})
+
+test('a window made wider than a phone gets the cover back', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 675 })
+  await open(page, '/')
+  await expect(page.locator('.cover')).toBeHidden()
+  await page.setViewportSize({ width: 1190, height: 675 })
+  await expect(page.locator('.cover')).toBeVisible()
+  await expect(page.locator('.held')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await rests(page, 'trips')
+  await expect(page.locator('.mast')).toHaveClass(/landed/)
+})
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const [way, size] of [['upright', { width: 393, height: 708 }], ['on its side', { width: 852, height: 393 }]] as const) {
+    test(`${way}, the front page opens on the trips, with no cover photo`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await open(page, '/')
+      await expect(page.locator('.cover')).toBeHidden()
+      await expect(page.locator('.held')).toBeHidden()
+      expect(await source(page)).not.toContain('/media/') // not downloaded either
+      await expect(page.locator('.mast h1')).toBeVisible()
+      await expect(page.locator('.mast .nav')).toHaveCSS('opacity', '1')
+      expect(await page.locator('.mast').evaluate((m) => m.getBoundingClientRect().top)).toBeLessThanOrEqual(26)
+    })
+
+    test(`${way}, a scroll stays where it stops`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await open(page, '/')
+      await page.evaluate(() => window.scrollTo(0, 20))
+      await page.waitForTimeout(800)
+      expect(await y(page)).toBe(20)
+    })
+  }
+
+  test('two whole trips fit on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 708 })
+    await open(page, '/')
+    const bottom = await page.locator('section.chapter').nth(1).evaluate((el) => el.getBoundingClientRect().bottom)
+    expect(bottom).toBeLessThanOrEqual(708)
   })
 })

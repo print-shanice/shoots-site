@@ -65,7 +65,7 @@ export default async function Home() {
       <PageMark />
       {cover ? (
         <>
-          <Cover {...cover} focus={site.cover.focus} phoneFocus={site.cover.phoneFocus} />
+          <Cover {...cover} focus={site.cover.focus} />
           <div className="cover-sheet">{content}</div>
         </>
       ) : content}

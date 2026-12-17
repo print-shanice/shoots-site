@@ -82,8 +82,7 @@ function follow(s: Storage) {
     const f = frame.getBoundingClientRect()
     if (f.top < 0 || f.bottom > window.innerHeight) {
       // never stop partway over the front page's cover photo
-      const sheet = document.querySelector('.cover-sheet')
-      const floor = sheet ? sheet.getBoundingClientRect().top + window.scrollY : 0
+      const floor = document.querySelector<HTMLElement>('.cover')?.offsetHeight ?? 0
       window.scrollTo({ top: Math.max(floor, window.scrollY + f.top - (window.innerHeight - f.height) / 2), behavior: 'instant' as ScrollBehavior })
     }
   } catch {}
