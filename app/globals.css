@@ -101,6 +101,7 @@ h1, h2, p, figure { margin: 0; font-weight: 400; }
   .hydrated .has-cover .mast:not(.landed) h1 { visibility: hidden; }
   .hydrated .has-cover .mast.landed::after { transform: none; }
   .hydrated .has-cover .mast.landed .nav { opacity: 1; transition-delay: .3s; }
+  .instant .has-cover .mast::after, .instant .has-cover .mast .nav { transition: none !important; }
 }
 
 /* photo frame: loader background until the image loads, then the image fades in */

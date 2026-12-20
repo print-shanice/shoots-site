@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { open, settled } from './helpers'
+import { open, ready, settled } from './helpers'
 
 // runs against the second server, whose front page opens on alps-2026/a01 (place: gornergrat)
 
@@ -30,7 +30,55 @@ test('the front page opens on the cover photo with the name on it and nothing el
   await expect(page.locator('.mast .nav')).toHaveCSS('opacity', '0')
 })
 
-test('one small scroll glides to the trips, and one back up returns to the photo', async ({ page }) => {
+test('on a first visit the photo moves on to the trips by itself after a second', async ({ page }) => {
+  await open(page, '/')
+  await page.waitForTimeout(700)
+  expect(await y(page)).toBe(0)
+  await rests(page, 'trips')
+  await expect(page.locator('.mast')).toHaveClass(/landed/)
+  await expect(page.locator('.held')).toHaveClass(/gone/)
+})
+
+test('a key pressed before then keeps it on the photo', async ({ page }) => {
+  await open(page, '/')
+  await page.keyboard.press('Shift')
+  await page.waitForTimeout(1800)
+  expect(await y(page)).toBe(0)
+})
+
+test('a click on the photo moves on at once', async ({ page }) => {
+  await open(page, '/')
+  await page.keyboard.press('Shift')
+  // through the locator, which waits for the fading curtain to let go of clicks
+  await page.locator('.cover .frame').click()
+  await page.waitForTimeout(300)
+  expect(await y(page)).toBeGreaterThan(0)
+  await rests(page, 'trips')
+  // the place still opens its trip
+  await page.keyboard.press('ArrowUp')
+  await rests(page, 'cover')
+  await page.getByRole('link', { name: 'gornergrat · alps 2026' }).click()
+  await expect(page).toHaveURL('/trip/alps-2026')
+})
+
+test('later in the visit the front page opens on the trips, with the photo above them', async ({ page }) => {
+  await open(page, '/')
+  await rests(page, 'trips')
+  await page.getByRole('link', { name: 'see trip' }).first().click()
+  await expect(page).toHaveURL(/\/trip\//)
+  await ready(page)
+  await page.getByRole('link', { name: '← shoots' }).click()
+  await expect(page).toHaveURL('/')
+  await ready(page)
+  expect(await y(page)).toBe(await land(page))
+  await expect(page.locator('.mast')).toHaveClass(/landed/)
+  await page.waitForTimeout(1500)
+  expect(await y(page)).toBe(await land(page))
+  await page.keyboard.press('ArrowUp')
+  await rests(page, 'cover')
+})
+
+test('one small scroll glides to the trips; a small one back up stays there, a bigger one returns to the photo', async ({ page }) => {
   await open(page, '/')
   await page.mouse.move(600, 300)
   await page.mouse.wheel(0, 30)
@@ -43,7 +91,12 @@ test('one small scroll glides to the trips, and one back up returns to the photo
   expect(bottom).toBeLessThanOrEqual(675)
 
   await page.waitForTimeout(300)
-  await page.mouse.wheel(0, -30)
+  const end = await land(page)
+  await page.mouse.wheel(0, -60)
+  await expect.poll(() => y(page)).toBeLessThan(end)
+  await rests(page, 'trips')
+  await page.waitForTimeout(300)
+  await page.mouse.wheel(0, -300)
   await rests(page, 'cover')
   await expect(page.locator('.mast')).not.toHaveClass(/landed/)
 })
@@ -144,9 +197,11 @@ test('coming back from a photo returns to the trips, not partway', async ({ page
   await rests(page, 'trips')
 })
 
-test('with reduced motion the step is instant', async ({ page }) => {
+test('with reduced motion the photo stays until asked, and the step is instant', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, '/')
+  await page.waitForTimeout(1800)
+  expect(await y(page)).toBe(0)
   await page.keyboard.press('ArrowDown')
   expect(await y(page)).toBe(await land(page))
 })
@@ -191,7 +246,11 @@ test.describe('on a tablet', () => {
     await rests(page, 'trips')
     await page.waitForTimeout(300)
     const end = await land(page)
+    // up, but not a third of the photo: back to the trips
     await drag(page, end - 150)
+    await rests(page, 'trips')
+    await page.waitForTimeout(300)
+    await drag(page, end - 300)
     await rests(page, 'cover')
     await page.waitForTimeout(300)
     await drag(page, 30)

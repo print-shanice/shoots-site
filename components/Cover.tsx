@@ -10,8 +10,14 @@ const COVER_MEDIA = '(min-width: 701px) and (min-height: 501px), (min-width: 701
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 const DRIFT = 0.6 // the held name rises at this fraction of the scroll while the page's edge passes through it
 const GLIDE_MS = 1300
-const SETTLE_MS = 160 // ms without scrolling, and no finger down, before a scroll counts as stopped
+const AUTO_MS = 1000 // first visit: how long the photo is shown before the page moves on by itself
+const AUTO_GLIDE_MS = 1400
+const SETTLE_MS = 110 // ms without scrolling, and no finger down, before a scroll counts as stopped
+const FINISH_MS = [450, 750] // a stopped scroll finishing its way, by distance
 const NEAR = 48 // px a finger can move the page off a resting point and have it go back
+const BACK = 1 / 3 // scrolling up from the trips returns to the photo only once this much of it shows
+
+let seen = false // the cover has been shown in this document; later arrivals open on the trips
 
 /** cubic-bezier(x1, y1, x2, y2) as a function of progress, solved with Newton's method. */
 function bezier(x1: number, y1: number, x2: number, y2: number) {
@@ -32,6 +38,7 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
   }
 }
 const glideCurve = bezier(0.76, 0, 0.24, 1) // --glide
+const easeCurve = bezier(0.2, 0.7, 0.2, 1) // --ease
 
 function Letters({ word }: { word: string }) {
   return word.split('').map((c, i) => (
@@ -41,6 +48,7 @@ function Letters({ word }: { word: string }) {
 
 /** Full-screen opening photo on the front page. The page (.cover-sheet) slides up over it; the name, held
  *  on the photo, turns from white to ink as the page's edge passes through it and becomes the masthead.
+ *  On the first visit the page moves on by itself after AUTO_MS; later arrivals open on the trips.
  *  The photo and the top of the trips are the only resting points: a scroll that stops between them glides on.
  *  On phones it is hidden, does nothing and loads no photo. */
 export default function Cover({ srcSet, width, height, href, text, focus }: CoverProps & { focus: string }) {
@@ -63,7 +71,9 @@ export default function Cover({ srcSet, width, height, href, text, focus }: Cove
     const name = mast?.querySelector<HTMLElement>('h1')
     if (!cover || !held || !light || !dark || !place || !letters || !sheet || !mast || !name) return
     const root = document.documentElement
+    let arrival = true // false once the page has arrived; later runs follow a resize across the phone width
     const run = () => {
+      const arrived = arrival
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches
       const drift = still ? 0 : DRIFT
       const land = () => Math.round(sheet.getBoundingClientRect().top + window.scrollY)
@@ -110,18 +120,18 @@ export default function Cover({ srcSet, width, height, href, text, focus }: Cove
         cancelAnimationFrame(raf)
         gliding = false
       }
-      const glideTo = (y: number) => {
+      const glideTo = (y: number, ms?: number, curve = glideCurve) => {
         stop()
         const from = window.scrollY
         const dist = y - from
         if (Math.abs(dist) < 1) return
         if (still) return window.scrollTo(0, y)
         gliding = true
-        const ms = 450 + (GLIDE_MS - 450) * Math.min(1, Math.abs(dist) / Math.max(1, land()))
+        const span = ms ?? 450 + (GLIDE_MS - 450) * Math.min(1, Math.abs(dist) / Math.max(1, land()))
         const t0 = performance.now()
         const step = (now: number) => {
-          const t = Math.min(1, (now - t0) / ms)
-          window.scrollTo(0, from + dist * glideCurve(t))
+          const t = Math.min(1, (now - t0) / span)
+          window.scrollTo(0, from + dist * curve(t))
           if (t < 1) raf = requestAnimationFrame(step)
           else gliding = false
         }
@@ -133,14 +143,15 @@ export default function Cover({ srcSet, width, height, href, text, focus }: Cove
       let lastY = window.scrollY
       let goingUp = false
       let settle = 0
+      // finishes from where the scroll stopped, easing out; going up, a little of the photo isn't enough to go back to it
       const rest = () => {
         if (gliding || fingers || busy()) return
         const y = window.scrollY
         const end = land()
         if (y <= 0 || y >= end) return
-        if (touched && y < NEAR) glideTo(0)
-        else if (touched && end - y < NEAR) glideTo(end)
-        else glideTo(goingUp ? 0 : end)
+        const to = (touched && y < NEAR) || (goingUp && end - y > end * BACK) ? 0 : end
+        const [min, max] = FINISH_MS
+        glideTo(to, min + ((max - min) * Math.abs(to - y)) / end, easeCurve)
       }
       const later = () => {
         clearTimeout(settle)
@@ -149,19 +160,57 @@ export default function Cover({ srcSet, width, height, href, text, focus }: Cove
       const onScroll = () => {
         frame()
         const y = window.scrollY
+        if (y > 0) seen = true
         if (y !== lastY) goingUp = y < lastY
         lastY = y
         if (!gliding) later()
       }
+      // first visit: the page moves on by itself once the photo has been seen for AUTO_MS; any input first cancels it
+      let auto = 0
+      let waiting = false
+      const startAuto = () => {
+        waiting = false
+        clearTimeout(auto)
+        auto = window.setTimeout(moveOn, AUTO_MS)
+      }
+      const cancelAuto = () => {
+        clearTimeout(auto)
+        if (waiting) document.removeEventListener('visibilitychange', startAuto)
+        waiting = false
+      }
+      const moveOn = () => {
+        if (window.scrollY >= 1) return
+        if (document.hidden) {
+          waiting = true
+          return document.addEventListener('visibilitychange', startAuto, { once: true })
+        }
+        if (busy()) {
+          auto = window.setTimeout(moveOn, 200)
+          return
+        }
+        seen = true
+        touched = false
+        glideTo(land(), AUTO_GLIDE_MS)
+      }
+
       const onWheel = () => {
+        cancelAuto()
         stop()
         touched = false
       }
       const onPointer = (e: PointerEvent) => {
+        cancelAuto()
         stop()
         if (e.pointerType !== 'touch') touched = false
       }
+      // a click or tap on the photo moves on at once
+      const onCover = (e: MouseEvent) => {
+        if ((e.target as Element | null)?.closest?.('a') || window.scrollY >= land() - 1) return
+        touched = false
+        glideTo(land())
+      }
       const onTouchStart = (e: TouchEvent) => {
+        cancelAuto()
         stop()
         fingers = e.touches.length
         touched = true
@@ -173,6 +222,7 @@ export default function Cover({ srcSet, width, height, href, text, focus }: Cove
       }
       // keys step between the two resting points in one glide; below the trips' top they scroll as usual
       const onKey = (e: KeyboardEvent) => {
+        cancelAuto()
         if (e.metaKey || e.ctrlKey || e.altKey || (e.target as Element | null)?.closest?.('input, textarea, select, button, [contenteditable]')) return
         const down = e.key === 'ArrowDown' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)
         const up = e.key === 'ArrowUp' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)
@@ -200,6 +250,14 @@ export default function Cover({ srcSet, width, height, href, text, focus }: Cove
       const enter = () => {
         letters.classList.add('in')
         place.classList.add('in')
+        if (arrived && !seen && !still && window.scrollY < 1) startAuto()
+      }
+
+      // later in the visit the front page opens on the trips, with the photo still above them
+      if (arrived && seen && window.scrollY < 1) {
+        root.classList.add('instant')
+        window.scrollTo({ top: land(), behavior: 'instant' as ScrollBehavior })
+        requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('instant')))
       }
       if (root.classList.contains('curtained')) window.addEventListener(READY_EVENT, enter, { once: true })
       else enter()
@@ -214,8 +272,11 @@ export default function Cover({ srcSet, width, height, href, text, focus }: Cove
       window.addEventListener('touchstart', onTouchStart, { passive: true })
       window.addEventListener('touchend', onTouchEnd, { passive: true })
       window.addEventListener('touchcancel', onTouchEnd, { passive: true })
+      cover.addEventListener('click', onCover)
       return () => {
         window.removeEventListener(READY_EVENT, enter)
+        cancelAuto()
+        cover.removeEventListener('click', onCover)
         stop()
         clearTimeout(settle)
         window.removeEventListener('scroll', onScroll)
@@ -236,6 +297,7 @@ export default function Cover({ srcSet, width, height, href, text, focus }: Cove
       off = media.matches ? run() : undefined
     }
     sync()
+    arrival = false
     media.addEventListener('change', sync)
     return () => {
       media.removeEventListener('change', sync)
