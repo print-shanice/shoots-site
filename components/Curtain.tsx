@@ -62,6 +62,9 @@ export default function Curtain() {
   const run = useRef(0)
   const showTimer = useRef(0)
   const up = useRef(true) // mirrors `on` for use in timers
+  const box = useRef<HTMLDivElement>(null)
+  // scripts arrived after the CSS fallback had taken the loader down: the page is on screen, so it stays as it is
+  const late = useRef(false)
 
   const show = useCallback((fade: boolean) => {
     setSoft(fade)
@@ -92,7 +95,7 @@ export default function Curtain() {
       }
       window.setTimeout(done, GIVE_UP)
       // after a navigation, only show the loader if images are still missing when the page stops waiting
-      if (!up.current) {
+      if (!up.current && !late.current) {
         showTimer.current = window.setTimeout(() => {
           if (id === run.current && left > 0) show(true)
         }, PHOTO_WAIT)
@@ -103,15 +106,36 @@ export default function Curtain() {
   useEffect(() => { check() }, [pathname, check])
 
   useEffect(() => {
-    document.documentElement.classList.add('hydrated')
+    const root = document.documentElement
+    late.current = !!box.current && Number(getComputedStyle(box.current).opacity) < 1
+    // late: what is showing stays put. hydrated would hide what hasn't risen in yet, so it waits for the page
+    const hydrate = () => {
+      if (late.current) {
+        box.current?.classList.add('leaving')
+        root.classList.add('instant')
+        document.querySelectorAll('[data-reveal]').forEach((el) => el.classList.add('in'))
+        requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('instant')))
+      }
+      root.classList.add('hydrated')
+    }
+    if (!late.current) hydrate()
+    else {
+      setOn(false)
+      if (pageLive) hydrate()
+      else window.addEventListener(PAGE_EVENT, hydrate, { once: true })
+    }
     // scrollMemory restores positions on return; the browser's own restoration ran later and undid them
     history.scrollRestoration = 'manual'
     const t = window.setTimeout(() => {
       if (pageLive) return
       pageLive = true
+      hydrate()
       check()
     }, PAGE_GIVE_UP)
-    return () => clearTimeout(t)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener(PAGE_EVENT, hydrate)
+    }
   }, [check])
 
   useEffect(() => {
@@ -130,6 +154,7 @@ export default function Curtain() {
       if (url.origin !== location.origin || url.pathname === location.pathname) return
       noteCopies()
       remember()
+      late.current = false
       arriving = true
       moves++
       run.current++
@@ -149,6 +174,7 @@ export default function Curtain() {
       }, 15000)
     }
     const onPop = () => {
+      late.current = false
       arriving = true
       moves++
       markReturn(location.pathname)
@@ -162,13 +188,13 @@ export default function Curtain() {
   }, [show])
 
   useEffect(() => {
-    up.current = on
-    document.documentElement.classList.toggle('curtained', on)
+    up.current = on && !late.current
+    document.documentElement.classList.toggle('curtained', up.current)
     if (!on) window.dispatchEvent(new Event(READY_EVENT))
   }, [on])
 
   return (
-    <div className={`curtain${soft ? ' soft' : ''}${on ? '' : ' leaving'}`} aria-hidden="true">
+    <div ref={box} className={`curtain${soft ? ' soft' : ''}${on ? '' : ' leaving'}`} aria-hidden="true">
       <img src="/loading.webp" width={482} height={450} alt="" suppressHydrationWarning />
     </div>
   )

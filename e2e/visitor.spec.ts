@@ -348,6 +348,38 @@ test('downloads only where allowed', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'download' })).toHaveAttribute('href', new RegExp(`k=${SHARE_TOKEN}`))
 })
 
+test('scripts that arrive after the page has shown never bring the loader back', async ({ page }) => {
+  test.slow()
+  // the CSS fallback takes the loader down at 10 s; the scripts come after that
+  await page.route('**/_next/static/**/*.js', async (route) => {
+    await new Promise((r) => setTimeout(r, 12_000))
+    await route.continue().catch(() => undefined)
+  })
+  await page.addInitScript(() => {
+    const w = window as Window & { __seen?: Set<string> }
+    w.__seen = new Set()
+    const look = () => {
+      const loader = document.querySelector('.curtain')
+      const head = document.querySelector('.chapter-head')
+      if (loader && head && performance.now() > 11_000) {
+        const s = getComputedStyle(loader)
+        if (s.visibility === 'visible' && Number(s.opacity) > 0.05) w.__seen!.add('loader')
+        if (Number(getComputedStyle(head).opacity) < 0.95) w.__seen!.add('blank')
+      }
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await page.goto('/')
+  await page.waitForFunction(() => document.documentElement.classList.contains('hydrated'), null, { timeout: 30_000 })
+  await page.waitForTimeout(1500)
+  expect(await page.evaluate(() => [...(window as Window & { __seen?: Set<string> }).__seen!])).toEqual([])
+  // and the page works as usual from here
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.getByRole('link', { name: 'alps 2026' }).first().click()
+  await expect(page).toHaveURL('/trip/alps-2026')
+})
+
 test('contact page', async ({ page }) => {
   await open(page, '/')
   await page.getByRole('link', { name: 'contact' }).click()
