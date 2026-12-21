@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import Frame from './Frame'
+import { loadAhead } from './ahead'
 import { edgeScroll, useLift, type Lifted } from './useLift'
 import { usePhotoOrder } from './usePhotoOrder'
 import { usePrefetch } from './usePrefetch'
@@ -12,6 +13,7 @@ import { layout, rowTarget } from '@/lib/layout'
 import type { Side } from '@/lib/order'
 
 const useIsoLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect
+const LEAD = 6 // photos loaded at once; the rest load as they come within a screen and a half
 
 /** view: visitors and previews. me: the owner's trip, with make cover.
  *  pick: clicks add or remove photos (onPick) instead of opening them.
@@ -54,6 +56,8 @@ export default function Rows({
     setWidth(Math.floor(el.getBoundingClientRect().width))
     return () => ro.disconnect()
   }, [])
+
+  useEffect(() => (box.current ? loadAhead(box.current, null, '150% 0px') : undefined), [])
 
   const target = width ? rowTarget(width, pick) : 260
   const rows = width ? layout(photos, width, target, { closest: true }) : []
@@ -125,7 +129,7 @@ export default function Rows({
             const w = (r.height * p.width) / p.height
             const on = pick && !!chosen?.has(p.id)
             const label = `photo ${i + 1} of ${photos.length}`
-            const frame = <Frame p={p} sizes={`${Math.ceil(w)}px`} eager priority={i < 4} style={{ width: '100%', height: '100%' }} />
+            const frame = <Frame p={p} sizes={`${Math.ceil(w)}px`} eager={i < LEAD} priority={i < 4} style={{ width: '100%', height: '100%' }} />
             return (
               <div
                 key={p.id}

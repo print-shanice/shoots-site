@@ -43,9 +43,15 @@ function arrive() {
   })
 }
 
-function onScreen(el: Element) {
+function onScreen(el: Element, screens = 1) {
   const r = el.getBoundingClientRect()
-  return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
+  return r.bottom > 0 && r.top < window.innerHeight * screens && r.right > 0 && r.left < window.innerWidth
+}
+
+/** Photos the loader waits for: those on screen and, under the front page's cover photo, those on the screen it moves on to. */
+function wanted(): HTMLImageElement[] {
+  const screens = document.querySelector('.cover')?.getClientRects().length ? 2 : 1
+  return Array.from(document.querySelectorAll<HTMLImageElement>('.frame img')).filter((i) => onScreen(i, screens))
 }
 
 /** Full-screen loader, rendered once in the root layout. */
@@ -70,7 +76,7 @@ export default function Curtain() {
       if (!pageLive) return // PageMark will call again
       restoreIfReturning()
       arrive()
-      const pending = Array.from(document.querySelectorAll<HTMLImageElement>('.frame img')).filter((i) => !i.complete)
+      const pending = wanted().filter((i) => !i.complete)
       if (!pending.length) return setOn(false)
       let left = pending.length
       const done = () => {
@@ -82,6 +88,7 @@ export default function Curtain() {
       for (const img of pending) {
         img.addEventListener('load', one, { once: true })
         img.addEventListener('error', one, { once: true })
+        img.loading = 'eager'
       }
       window.setTimeout(done, GIVE_UP)
       // after a navigation, only show the loader if images are still missing when the page stops waiting

@@ -16,6 +16,17 @@ test('rows below the fold are already shown on a touch screen', async ({ page })
   expect(opacities).toEqual(below.map(() => '1'))
 })
 
+test('a strip loads the photos further along only as it comes to them', async ({ page }) => {
+  await open(page, '/')
+  const imgs = page.locator('[data-strip="alps-2026"] img')
+  const loaded = (i: number) => imgs.nth(i).evaluate((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0)
+  await expect.poll(() => loaded(0)).toBe(true)
+  await expect(imgs.last()).toHaveAttribute('loading', 'lazy')
+  await page.locator('[data-strip="alps-2026"]').evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+  await expect(imgs.last()).toHaveAttribute('loading', 'eager')
+  await expect.poll(() => loaded(6)).toBe(true)
+})
+
 test('a landscape photo spans the width on a phone', async ({ page }) => {
   await open(page, '/trip/alps-2026')
   const first = await page.locator('.rows .row').first().evaluate((r) => ({

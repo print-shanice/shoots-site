@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import Frame from './Frame'
+import { loadAhead } from './ahead'
 import { edgeScroll, useLift, type Lifted } from './useLift'
 import { usePhotoOrder } from './usePhotoOrder'
 import { usePrefetch } from './usePrefetch'
@@ -11,10 +12,12 @@ import { stayHere } from './Curtain'
 import type { PhotoProps } from '@/lib/access'
 
 const LAND_MS = 280 // in step with .strip[data-lift]
+const LEAD = 4 // photos loaded at once in each of the first two strips; the rest load as they come near
 
 /** Horizontal photo strip: mouse drag with momentum, a scrub bar, touch/trackpad scrolling and arrow keys.
+ *  `rank`: its place among the strips on the page, 0 for the top one.
  *  With `order` (owner), a photo that is held first can be dragged to another place. */
-export default function Strip({ photos: given, name, first, id, order = false }: { photos: PhotoProps[]; name: string; first: boolean; id: string; order?: boolean }) {
+export default function Strip({ photos: given, name, rank, id, order = false }: { photos: PhotoProps[]; name: string; rank: number; id: string; order?: boolean }) {
   const row = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLSpanElement>(null)
@@ -50,6 +53,23 @@ export default function Strip({ photos: given, name, first, id, order = false }:
       cancelAnimationFrame(glide.current)
     }
   }, [measure])
+
+  // within a screen of the strip, load the photos up to a strip's width past what it shows
+  useEffect(() => {
+    const el = row.current
+    if (!el) return
+    let off: (() => void) | undefined
+    const near = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      near.disconnect()
+      off = loadAhead(el, el, '0px 100%')
+    }, { rootMargin: '100% 0px' })
+    near.observe(el)
+    return () => {
+      near.disconnect()
+      off?.()
+    }
+  }, [])
 
   // Only transforms change until the photo lands, and on the frames: Safari moves a strip whose links move.
   const lift = (target: Element, x0: number): Lifted | null => {
@@ -238,8 +258,8 @@ export default function Strip({ photos: given, name, first, id, order = false }:
               <Frame
                 p={p}
                 sizes={`(max-width: 700px) ${Math.round(260 * ar)}px, ${Math.round(320 * ar)}px`}
-                eager
-                priority={first && i < 3}
+                eager={rank < 2 && i < LEAD}
+                priority={rank === 0 && i < 3}
                 style={{ height: 'var(--strip-h)', width: `calc(var(--strip-h) * ${p.width} / ${p.height})` }}
               />
             </Link>

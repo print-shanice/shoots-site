@@ -25,6 +25,8 @@ export default async function Home() {
     // an empty trip shows only to the owner, without a strip
     .filter((t) => t.photos.length || owner)
 
+  const strips = trips.filter((t) => t.photos.length).map((t) => t.trip)
+
   const order = owner && trips.length > 1
     ? trips.map(({ trip }) => ({ slug: trip.slug, name: trip.name, visibility: trip.visibility, places: trip.places }))
     : null
@@ -34,7 +36,7 @@ export default async function Home() {
       <Masthead owner={owner} order={!!order} />
       <main>
         <OrderView trips={order}>
-          {trips.map(({ trip, photos }, i) => {
+          {trips.map(({ trip, photos }) => {
             const base = tripBase(trip)
             return (
               <section className="chapter" key={trip.slug} aria-label={trip.name}>
@@ -51,7 +53,7 @@ export default async function Home() {
                     {trip.places}
                   </span>
                 </div>
-                {photos.length > 0 && <Strip order={owner} id={trip.slug} name={trip.name} first={i === trips.findIndex((t) => t.photos.length)} photos={photos.map((p) => ({ ...photoProps(trip, p, base), href: `${base}/${p.id}?from=home` }))} />}
+                {photos.length > 0 && <Strip order={owner} id={trip.slug} name={trip.name} rank={strips.indexOf(trip)} photos={photos.map((p) => ({ ...photoProps(trip, p, base), href: `${base}/${p.id}?from=home` }))} />}
               </section>
             )
           })}
