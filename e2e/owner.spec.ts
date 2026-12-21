@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test'
-import { OWNER_STATE, SHARE_TOKEN, open, unlock } from './helpers'
+import { OWNER_STATE, SHARE_TOKEN, open, ready, settled, unlock } from './helpers'
 
 test.use({ storageState: OWNER_STATE })
 
@@ -247,6 +247,46 @@ test('photo shortcuts take a photo off the public trip and make a cover', async 
     await page.reload()
     return tile(page, 0).locator('a').getAttribute('href')
   }).toBe('/trip/lisbon-2025/l01')
+})
+
+test('photo shortcuts act on the photo stepped to', async ({ page }) => {
+  await open(page, '/trip/lisbon-2025')
+  await page.locator('.rows .tile a').first().click()
+  await expect(page).toHaveURL(/\/l01$/)
+  await settled(page)
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/\/l02$/)
+  await settled(page)
+
+  const place = page.getByLabel('place')
+  await page.keyboard.press('p')
+  await place.fill('alfama')
+  await place.press('Enter')
+  await page.keyboard.press('h')
+  await expect(page.getByText('not public')).toBeVisible()
+  await expect(page.getByText('2 of 6')).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/\/l03$/)
+  await settled(page)
+  await expect(place).toHaveValue('')
+  await page.keyboard.press('ArrowLeft')
+  await expect(page).toHaveURL(/\/l02$/)
+  await settled(page)
+  await expect(place).toHaveValue('alfama')
+
+  // saved on that photo, then put back
+  await page.reload()
+  await ready(page)
+  await expect(page.getByText('2 of 6')).toBeVisible()
+  await expect(place).toHaveValue('alfama')
+  await page.keyboard.press('h')
+  await expect(page.locator('.note')).toHaveText('public')
+  await page.keyboard.press('p')
+  await place.fill('')
+  await place.press('Enter')
+  await page.waitForLoadState('networkidle')
+  await page.reload()
+  await expect(place).toHaveValue('')
 })
 
 const tileIds = (page: Page) => page.locator('.rows .tile').evaluateAll((ts) => ts.map((t) => (t as HTMLElement).dataset.id!.slice(1)).join(' '))

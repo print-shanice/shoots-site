@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { noteCopies } from './onHand'
 import { markReturn, remember, restoreIfReturning, settleInView } from './scrollMemory'
 
 export const PAGE_EVENT = 'shoots:page'
@@ -120,6 +121,7 @@ export default function Curtain() {
       if (!a || a.target === '_blank' || a.hasAttribute('download')) return
       const url = new URL(a.href, location.href)
       if (url.origin !== location.origin || url.pathname === location.pathname) return
+      noteCopies()
       remember()
       arriving = true
       moves++

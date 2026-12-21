@@ -1,105 +1,144 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, useTransition, ViewTransition } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, ViewTransition } from 'react'
+import { flushSync } from 'react-dom'
 import { makeCover, setHidden, setPhotoPlace } from '@/app/actions'
-import { PageMark } from './Curtain'
-import { GLIDE_EVENT, glide, type Glide } from './glide'
+import { PageMark, stayHere } from './Curtain'
+import { glideBack, hurry, landed, slide, within } from './glide'
+import { SIZES, load, onHand, underFor } from './onHand'
 import { FROM, markReturn, showing } from './scrollMemory'
-import type { PhotoProps } from '@/lib/access'
+import type { ViewProps } from '@/lib/access'
 
 interface Props {
-  slug: string; photo: PhotoProps; under: string; alt: string
-  back: string; backLabel: string; prev: PhotoProps | null; next: PhotoProps | null
-  position: number; total: number; place: string; editable: boolean; download: string | null
+  slug: string; name: string; photos: ViewProps[]; id: string
+  back: string; backLabel: string; editable: boolean
 }
 
-const SIZES = '(max-width: 700px) 100vw, 92vw'
+const PHOTO_WAIT = 600 // ms a step may wait for a photo with nothing to show yet
 
+/** Every photo of the trip, one at a time. Steps happen here, without a request; the address follows. */
 export default function PhotoView(p: Props) {
   const router = useRouter()
+  const path = usePathname()
+  // forward and back return with the first photo's props, but the address of the one stepped to
+  const [view, setView] = useState(() => {
+    const first = p.photos.find((x) => x.href.split('?')[0] === path) ?? p.photos.find((x) => x.id === p.id)!
+    return { id: first.id, under: underFor(first) }
+  })
+  const i = Math.max(0, p.photos.findIndex((x) => x.id === view.id))
+  const photo = p.photos[i]
+  const prev = p.photos[i - 1]
+  const next = p.photos[i + 1]
+
+  const shown = useRef(view.id)
+  const goal = useRef(view.id) // ahead of `shown` while a step is under way
+  const stepping = useRef(false)
+  const leaving = useRef(false)
+  const way = useRef(1)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const placeRef = useRef<HTMLInputElement>(null)
-  const [hidden, setHiddenLocal] = useState(p.photo.hidden)
+  const [hidden, setHiddenLocal] = useState(photo.hidden)
   const [note, setNote] = useState({ text: '', n: 0 })
   const noteTimer = useRef(0)
   const [, start] = useTransition()
 
-  useEffect(() => setHiddenLocal(p.photo.hidden), [p.photo.hidden, p.photo.id])
+  useEffect(() => setHiddenLocal(photo.hidden), [photo.hidden, photo.id])
+  // layout effects: React holds the others back until the opening transition ends
+  useLayoutEffect(() => {
+    leaving.current = false
+    return () => { leaving.current = true }
+  }, [])
 
   const say = (text: string) => {
     setNote((o) => ({ text, n: o.n + 1 }))
     clearTimeout(noteTimer.current)
     noteTimer.current = window.setTimeout(() => setNote((o) => ({ ...o, text: '' })), 1600)
   }
-  // prev/next replace the history entry so Back returns to the trip
-  const go = (to: PhotoProps | null, dir: Glide) => {
-    if (to) glide(dir, () => router.replace(to.href, { scroll: false }))
+
+  const show = (to: ViewProps) => {
+    shown.current = to.id
+    flushSync(() => {
+      setView({ id: to.id, under: underFor(to) })
+      setNote((o) => ({ ...o, text: '' }))
+    })
   }
 
-  const step = (e: React.MouseEvent, to: PhotoProps | null, dir: Glide) => {
+  /** Moves the goal by one and slides there. Steps asked for on the way join into the next slide. */
+  const go = async (by: 1 | -1, repeat = false) => {
+    if (leaving.current || (repeat && stepping.current)) return
+    const at = (id: string) => p.photos.findIndex((x) => x.id === id)
+    const to = p.photos[at(goal.current) + by]
+    if (!to) return
+    goal.current = to.id
+    way.current = by
+    hurry()
+    if (stepping.current) return
+    stepping.current = true
+    while (!leaving.current && goal.current !== shown.current) {
+      const n = p.photos[at(goal.current)]
+      await within(onHand(n), PHOTO_WAIT)
+      if (leaving.current || goal.current !== n.id) continue
+      // the address replaces the history entry, so Back returns to the trip
+      await slide(at(n.id) > at(shown.current) ? 'next' : 'prev', () => show(n), () => window.history.replaceState(null, '', n.href))
+    }
+    stepping.current = false
+  }
+
+  const step = (e: React.MouseEvent, by: 1 | -1) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return
     e.preventDefault()
-    go(to, dir)
+    stayHere(e)
+    go(by)
   }
 
   // history.back() when we came from that page (restores state), otherwise push
-  const goBack = () => {
+  const goBack = async () => {
+    if (leaving.current) return
+    leaving.current = true
+    hurry()
+    await landed()
     markReturn(p.back)
     let from: string | null = null
     try { from = sessionStorage.getItem(FROM) } catch {}
-    if (from === p.back && window.history.length > 1) glide('back', () => router.back(), p.photo.vt)
+    const { vt } = p.photos.find((x) => x.id === shown.current) ?? photo
+    if (from === p.back && window.history.length > 1) glideBack(() => router.back(), vt)
     else router.push(p.back, { scroll: false, transitionTypes: ['back', 'photo'] })
   }
 
   // ←/→ navigate, Esc goes back; owner: h public on/off, c set cover, p edit place
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === 'ArrowLeft') go(p.prev, 'prev')
-      else if (e.key === 'ArrowRight') go(p.next, 'next')
+      if (e.key === 'ArrowLeft') go(-1, e.repeat)
+      else if (e.key === 'ArrowRight') go(1, e.repeat)
       else if (e.key === 'Escape') goBack()
       else if (p.editable && e.key === 'h') {
-        const next = !hidden
-        setHiddenLocal(next)
-        say(next ? 'not public' : 'public')
-        start(() => setHidden(p.slug, p.photo.id, next))
+        const on = !hidden
+        setHiddenLocal(on)
+        say(on ? 'not public' : 'public')
+        start(() => setHidden(p.slug, photo.id, on))
       } else if (p.editable && e.key === 'c') {
         say('now the cover')
-        start(() => makeCover(p.slug, p.photo.id))
+        start(() => makeCover(p.slug, photo.id))
       } else if (p.editable && e.key === 'p') {
         e.preventDefault()
         placeRef.current?.focus()
       }
     }
-    // a step asked for while the last one was still sliding
-    const onGlide = (e: Event) => {
-      const k = (e as CustomEvent<Glide>).detail
-      if (k === 'back') goBack()
-      else go(k === 'next' ? p.next : p.prev, k)
-    }
     window.addEventListener('keydown', onKey)
-    window.addEventListener(GLIDE_EVENT, onGlide)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener(GLIDE_EVENT, onGlide)
-    }
+    return () => window.removeEventListener('keydown', onKey)
   })
 
-  useEffect(() => showing(p.back, p.photo.vt), [p.back, p.photo.vt])
+  useEffect(() => showing(p.back, photo.vt), [p.back, photo.vt])
 
-  // prefetch neighbouring photos
-  useEffect(() => {
-    for (const n of [p.next, p.prev]) {
-      if (!n) continue
-      router.prefetch(n.href, { kind: 'full' })
-      const img = new Image()
-      img.sizes = SIZES
-      img.srcset = n.srcSet
-    }
-    router.prefetch(p.back, { kind: 'full' })
-  }, [p.next, p.prev, p.back, router])
+  // load the next two on the way, and the one behind
+  useLayoutEffect(() => {
+    for (const n of [i + way.current, i + 2 * way.current, i - way.current]) if (p.photos[n]) load(p.photos[n])
+  }, [i, p.photos])
+
+  useEffect(() => { router.prefetch(p.back, { kind: 'full' }) }, [p.back, router])
 
   return (
     <div className="viewer">
@@ -108,8 +147,8 @@ export default function PhotoView(p: Props) {
         <Link href={p.back} scroll={false} transitionTypes={['back', 'photo']} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goBack() }}>← {p.backLabel}</Link>
         <span className="topnav-end">
           {note.text && <span className="note" key={note.n} role="status">{note.text}</span>}
-          {p.download && <a href={p.download} download>download</a>}
-          <span className="grey"><span className="count-n">{p.position}</span> of {p.total}</span>
+          {photo.download && <a href={photo.download} download>download</a>}
+          <span className="grey"><span className="count-n">{i + 1}</span> of {p.photos.length}</span>
         </span>
       </nav>
       <div
@@ -122,23 +161,22 @@ export default function PhotoView(p: Props) {
           const dx = e.changedTouches[0].clientX - t.x
           const dy = e.changedTouches[0].clientY - t.y
           if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx)) return
-          if (dx < 0) go(p.next, 'next')
-          else go(p.prev, 'prev')
+          if (dx < 0) go(1)
+          else go(-1)
         }}
       >
-        <ViewTransition name={p.photo.vt} share={{ photo: 'morph', default: 'none' }} default="none">
-          <div className="hero" style={{ ['--ar' as string]: p.photo.width / p.photo.height }}>
-            {/* low-res copy shows immediately; full-res fades in over it */}
-            <img className="under" src={p.under} alt="" aria-hidden="true" draggable={false} suppressHydrationWarning />
+        <ViewTransition name={photo.vt} share={{ photo: 'morph', default: 'none' }} default="none">
+          <div className="hero" key={photo.id} style={{ ['--ar' as string]: photo.width / photo.height }}>
+            {/* a copy already on hand shows immediately; full-res fades in over it */}
+            {view.under && <img className="under" src={view.under} alt="" aria-hidden="true" draggable={false} suppressHydrationWarning />}
             <img
               className="hi"
-              key={p.photo.id}
-              src={p.photo.src}
-              srcSet={p.photo.srcSet}
+              src={photo.src}
+              srcSet={photo.srcSet}
               sizes={SIZES}
-              width={p.photo.width}
-              height={p.photo.height}
-              alt={p.alt}
+              width={photo.width}
+              height={photo.height}
+              alt={photo.place ? `${p.name}, ${photo.place}` : p.name}
               fetchPriority="high"
               decoding="async"
               draggable={false}
@@ -148,9 +186,9 @@ export default function PhotoView(p: Props) {
         </ViewTransition>
       </div>
       <div className="viewer-foot">
-        {p.prev ? <Link href={p.prev.href} replace scroll={false} onClick={(e) => step(e, p.prev, 'prev')}>previous</Link> : <span />}
-        {p.editable ? <PlaceInput ref={placeRef} slug={p.slug} id={p.photo.id} place={p.place} /> : <span className="grey">{p.place}</span>}
-        {p.next ? <Link href={p.next.href} replace scroll={false} onClick={(e) => step(e, p.next, 'next')}>next</Link> : <span />}
+        {prev ? <Link href={prev.href} prefetch={false} replace scroll={false} onClick={(e) => step(e, -1)}>previous</Link> : <span />}
+        {p.editable ? <PlaceInput key={photo.id} ref={placeRef} slug={p.slug} id={photo.id} place={photo.place} /> : <span className="grey">{photo.place}</span>}
+        {next ? <Link href={next.href} prefetch={false} replace scroll={false} onClick={(e) => step(e, 1)}>next</Link> : <span />}
       </div>
     </div>
   )

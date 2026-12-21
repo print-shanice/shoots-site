@@ -21,7 +21,8 @@ export async function settled(page: Page) {
 }
 
 export interface RecordedAnimation { pseudo: string | null; on: string; duration: number; delay: number; props: string[] }
-type Recorded = { anims: RecordedAnimation[]; done: boolean }
+/** `cut`: another one started before it ended. `held`: ms the page stood still before it moved. */
+type Recorded = { anims: RecordedAnimation[]; done: boolean; cut: boolean; held: number }
 type Recording = Window & { __vt?: Recorded[] }
 
 /** Records every view transition started from now on, with the animations it runs. */
@@ -31,12 +32,15 @@ export async function recordTransitions(page: Page) {
     w.__vt = []
     const start = document.startViewTransition.bind(document)
     document.startViewTransition = ((arg: Parameters<typeof start>[0]) => {
+      const from = performance.now()
+      for (const r of w.__vt!) if (!r.done) r.cut = true
       const t = start(arg)
-      const rec: Recorded = { anims: [], done: false }
+      const rec: Recorded = { anims: [], done: false, cut: false, held: 0 }
       w.__vt!.push(rec)
       const skip = ['offset', 'computedOffset', 'easing', 'composite']
       t.ready
         .then(() => {
+          rec.held = performance.now() - from
           rec.anims = document.getAnimations().map((a) => {
             const e = a.effect as KeyframeEffect
             const props = new Set(e.getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !skip.includes(p))))

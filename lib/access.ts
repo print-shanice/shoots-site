@@ -81,6 +81,9 @@ export function photoProps(trip: Trip, p: Photo, base: string, token?: string): 
   }
 }
 
+/** A photo as the photo page shows it, `under` while the full one loads. */
+export interface ViewProps extends PhotoProps { under: string; download: string | null }
+
 export interface CoverProps { src: string; srcSet: string; width: number; height: number; href: string; text: string }
 
 /** The front page's opening photo, `<trip slug>/<photo id>`: only a public photo of a public trip. */

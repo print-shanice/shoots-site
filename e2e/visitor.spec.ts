@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Route } from '@playwright/test'
 import { SHARE_PASSWORD, SHARE_TOKEN, expectPhotosLoaded, open, ready, recordTransitions, settled, transitions, unlock } from './helpers'
 
 const chapters = (page: import('@playwright/test').Page) => page.locator('section.chapter').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))
@@ -258,6 +258,64 @@ test('a trip page scrolls to the photo stepped to', async ({ page }) => {
   })
   expect(box.top).toBeGreaterThanOrEqual(0)
   expect(box.bottom).toBeLessThanOrEqual(box.vh)
+})
+
+test('an arrow pressed while a shared photo opens lets it land first', async ({ page }) => {
+  await unlock(page)
+  await recordTransitions(page)
+  await page.locator('.rows .tile a').first().click()
+  await page.locator('.viewer').waitFor({ state: 'attached' })
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(`/t/${SHARE_TOKEN}/k02`)
+  await expect(page.getByText('2 of 4')).toBeVisible()
+  const [opening, slide] = await transitions(page, 2)
+  expect(opening.anims.some((a) => a.pseudo === '::view-transition-group(p-korea-2025-k01)')).toBe(true)
+  expect(opening.cut).toBe(false)
+  expect(slide.anims.some((a) => a.pseudo === '::view-transition-new(glide-in)')).toBe(true)
+})
+
+test('steps on a slow connection slide at once, with the copy the trip page showed', async ({ page }) => {
+  await unlock(page)
+  await expectPhotosLoaded(page)
+  // private photos and pages come from the server every time; the rows have already loaded the 640 px copies
+  const slow = async (route: Route) => {
+    await new Promise((r) => setTimeout(r, 1500))
+    await route.continue().catch(() => undefined)
+  }
+  await page.locator('.rows .tile a').first().click()
+  await expect(page).toHaveURL(`/t/${SHARE_TOKEN}/k01`)
+  await page.route('**/media/**/1280?*', slow)
+  await page.route((url) => url.searchParams.has('_rsc'), slow)
+  await settled(page)
+  await recordTransitions(page)
+  for (const id of ['k02', 'k03', 'k04']) {
+    await page.keyboard.press('ArrowRight')
+    await expect(page).toHaveURL(`/t/${SHARE_TOKEN}/${id}`, { timeout: 1000 })
+    const [slide] = await transitions(page)
+    expect(slide.held, `${id} held the page`).toBeLessThan(250)
+    expect(slide.anims.some((a) => a.pseudo === '::view-transition-new(glide-in)')).toBe(true)
+    await expect.poll(() => page.locator('.hero img').evaluateAll((imgs) => imgs.some((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true)
+  }
+  // the full photo follows
+  await expect(page.locator('.hero img.hi')).toHaveAttribute('data-loaded', '')
+})
+
+test('a photo stepped to survives reload, back and forward', async ({ page }) => {
+  await unlock(page)
+  await page.locator('.rows .tile a').first().click()
+  await expect(page).toHaveURL(`/t/${SHARE_TOKEN}/k01`)
+  await settled(page)
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(`/t/${SHARE_TOKEN}/k02`)
+  await settled(page)
+  await page.goBack()
+  await expect(page).toHaveURL(`/t/${SHARE_TOKEN}`)
+  await expect(page.locator('.rows')).toBeVisible()
+  await page.goForward()
+  await expect(page).toHaveURL(`/t/${SHARE_TOKEN}/k02`)
+  await expect(page.getByText('2 of 4')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('2 of 4')).toBeVisible()
 })
 
 test('esc pressed during a slide still goes back', async ({ page }) => {
