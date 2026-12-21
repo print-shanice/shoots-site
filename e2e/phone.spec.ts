@@ -110,7 +110,8 @@ test.describe('signed in', () => {
     const ids = () => strip.locator('> a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname.slice(-2)).join(' '))
     const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
-    await strip.hover() // waits for the curtain to finish fading
+    // not hover(): while the curtain covers the strip, its retries scroll the page
+    await expect(page.locator('.curtain')).toBeHidden()
     const box = (await strip.boundingBox())!
     const y = box.y + box.height / 2
     const drag = async (from: number, to: number) => {
