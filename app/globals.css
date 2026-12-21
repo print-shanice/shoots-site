@@ -91,7 +91,8 @@ h1, h2, p, figure { margin: 0; font-weight: 400; }
   .held-name.dark { color: var(--ink); }
   .held-name span { display: inline-block; transition: transform 1s var(--ease), opacity .8s var(--ease); transition-delay: calc(var(--i) * 55ms + 80ms); }
   .hydrated .held-in:not(.in) .held-name span { opacity: 0; transform: translateY(.35em); transition: none; }
-  .cover-sheet { position: relative; z-index: 1; background: #fff; padding: calc(26px + var(--top-clear)) var(--pad) 88px; }
+  /* at least a screen tall, so the top of the trips can always be scrolled to, however few there are */
+  .cover-sheet { position: relative; z-index: 1; min-height: 100vh; background: #fff; padding: calc(26px + var(--top-clear)) var(--pad) 88px; }
   /* the masthead's name is the held one, already in place; its rule draws in and the nav fades in once it lands */
   .hydrated .has-cover .mast:not(.in) h1 span { opacity: 1; transform: none; }
   .has-cover .mast { position: relative; border-bottom-color: transparent; }

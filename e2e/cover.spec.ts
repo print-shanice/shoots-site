@@ -1,5 +1,7 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { open, ready, settled } from './helpers'
+import { OWNER_PASSWORD, open, ready, settled } from './helpers'
 
 // runs against the second server, whose front page opens on alps-2026/a01 (place: gornergrat)
 
@@ -204,6 +206,49 @@ test('with reduced motion the photo stays until asked, and the step is instant',
   expect(await y(page)).toBe(0)
   await page.keyboard.press('ArrowDown')
   expect(await y(page)).toBe(await land(page))
+})
+
+test.describe('signed in', () => {
+  const SITE = path.resolve('.e2e/site.json')
+  test.afterEach(async () => {
+    const s = JSON.parse(await readFile(SITE, 'utf8'))
+    delete s.order
+    await writeFile(SITE, JSON.stringify(s, null, 2))
+  })
+
+  test('order opens on the trips and stays there, however short the list', async ({ page }) => {
+    await open(page, '/login')
+    await page.getByLabel('password').fill(OWNER_PASSWORD)
+    await page.getByRole('button', { name: 'sign in' }).click()
+    await expect(page).toHaveURL('/')
+    await ready(page)
+    await rests(page, 'trips')
+
+    await page.getByRole('button', { name: 'order', exact: true }).click()
+    await expect(page.locator('.order')).toBeVisible()
+    await rests(page, 'trips')
+
+    // drag lisbon above alps
+    const grip = (await page.getByRole('button', { name: 'move lisbon 2025' }).boundingBox())!
+    const top = (await page.getByRole('button', { name: 'move alps 2026' }).boundingBox())!
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    for (let i = 1; i <= 10; i++) await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + ((top.y - grip.y) * i) / 10)
+    await page.mouse.up()
+    expect(await page.locator('.order-list .order-name').allTextContents()).toEqual(['lisbon 2025', 'alps 2026', 'korea 2025', 'notes 2024'])
+    await rests(page, 'trips')
+
+    // the photo is still above, and the way back down rests on the list
+    await page.mouse.move(600, 300)
+    await page.mouse.wheel(0, -300)
+    await rests(page, 'cover')
+    await page.mouse.wheel(0, 300)
+    await rests(page, 'trips')
+
+    await page.getByRole('button', { name: 'done' }).click()
+    await expect(page.locator('.order')).toHaveCount(0)
+    await rests(page, 'trips')
+  })
 })
 
 test.describe('on a tablet', () => {

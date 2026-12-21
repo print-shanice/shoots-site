@@ -17,8 +17,14 @@ export function OrderButton() {
   const o = useContext(Ordering)
   if (!o) return null
   if (o.on) return <span className="nav-here">order</span>
+  // to the top of the trips, which sit below the cover photo when there is one
+  const show = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const sheet = e.currentTarget.closest('.cover-sheet')
+    o.set(true)
+    window.scrollTo(0, sheet ? Math.round(sheet.getBoundingClientRect().top + window.scrollY) : 0)
+  }
   return (
-    <button type="button" className="text-btn" onClick={() => { o.set(true); window.scrollTo(0, 0) }}>order</button>
+    <button type="button" className="text-btn" onClick={show}>order</button>
   )
 }
 
