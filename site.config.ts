@@ -1,6 +1,7 @@
 // Contact details. An empty href hides that row.
 export const site = {
   name: 'shoots',
+  description: 'photographs by shanice', // search results and link previews
   email: 'shaniceework@gmail.com', // empty renders a placeholder row
   links: [
     { label: 'instagram', value: '', href: '' }, // e.g. value '@handle', href 'https://www.instagram.com/handle'

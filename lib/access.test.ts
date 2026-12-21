@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { canDownload, canSee, coverFor, downloadHref, linkFor, mediaSrc, photoProps, shownPhotos, songFor, srcSet, tripBase } from './access'
+import { PREVIEW_EDGE, canDownload, canSee, coverFor, downloadHref, homePreview, linkFor, mediaSrc, photoProps, previewOf, shownPhotos, songFor, srcSet, tripBase } from './access'
+import { VARIANTS } from './images'
 import { link, photo, song, trip } from '@/test/fixtures'
 
 describe('canSee', () => {
@@ -130,5 +131,38 @@ describe('coverFor', () => {
     expect(coverFor([trip()], 'alps-2026/zz')).toBeUndefined()
     expect(coverFor([trip()], 'lisbon-2025/a')).toBeUndefined()
     expect(coverFor([trip()], '')).toBeUndefined()
+  })
+})
+
+describe('previewOf', () => {
+  it('gives the og size of a public photo, at the size it is made', () => {
+    const t = trip({ photos: [photo('a'), photo('t', { width: 2000, height: 3000 }), photo('s', { width: 900, height: 600 })] })
+    expect(previewOf(t, t.photos[0])).toEqual({ url: '/media/alps-2026/a/og?v=v1', width: 1200, height: 800 })
+    expect(previewOf(t, t.photos[1])).toMatchObject({ width: 800, height: 1200 })
+    // never enlarged
+    expect(previewOf(t, t.photos[2])).toMatchObject({ width: 900, height: 600 })
+    expect(PREVIEW_EDGE).toBe(VARIANTS.og.edge)
+  })
+  it('gives nothing for a hidden photo, a private trip or a missing one', () => {
+    const t = trip()
+    expect(previewOf(t, t.photos[1])).toBeUndefined()
+    expect(previewOf(trip({ visibility: 'private' }), t.photos[0])).toBeUndefined()
+    expect(previewOf(t, undefined)).toBeUndefined()
+    expect(previewOf(undefined, t.photos[0])).toBeUndefined()
+  })
+})
+
+describe('homePreview', () => {
+  const lisbon = trip({ slug: 'lisbon-2025', name: 'lisbon 2025', photos: [photo('l1', { hidden: true }), photo('l2')] })
+  it('gives the cover photo', () => {
+    expect(homePreview([trip(), lisbon], 'lisbon-2025/l2')?.url).toBe('/media/lisbon-2025/l2/og?v=v1')
+  })
+  it('falls back to the first public photo of the first public trip', () => {
+    expect(homePreview([trip({ visibility: 'private' }), lisbon], '')?.url).toBe('/media/lisbon-2025/l2/og?v=v1')
+    expect(homePreview([trip(), lisbon], 'lisbon-2025/l1')?.url).toBe('/media/alps-2026/a/og?v=v1')
+  })
+  it('gives nothing without a public photo', () => {
+    expect(homePreview([trip({ visibility: 'private' })], 'alps-2026/a')).toBeUndefined()
+    expect(homePreview([], '')).toBeUndefined()
   })
 })

@@ -3,6 +3,7 @@ import '@fontsource/linden-hill/400.css'
 import './globals.css'
 import Curtain from '@/components/Curtain'
 import Reveals from '@/components/Reveals'
+import { site as config } from '@/site.config'
 
 const site =
   process.env.SITE_URL ||
@@ -10,8 +11,8 @@ const site =
 
 export const metadata: Metadata = {
   metadataBase: new URL(site),
-  title: { default: 'shoots', template: '%s · shoots' },
-  description: 'photographs by shanice',
+  title: { default: config.name, template: `%s · ${config.name}` },
+  description: config.description,
 }
 
 export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width', initialScale: 1 }

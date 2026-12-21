@@ -348,6 +348,27 @@ test('downloads only where allowed', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'download' })).toHaveAttribute('href', new RegExp(`k=${SHARE_TOKEN}`))
 })
 
+test('the front page and a photo page carry a photo for link previews', async ({ page, request }) => {
+  const preview = async (path: string) => {
+    await open(page, path)
+    const url = new URL((await page.locator('meta[property="og:image"]').getAttribute('content'))!)
+    return url.pathname + url.search
+  }
+  const home = await preview('/')
+  expect(home).toMatch(/^\/media\/alps-2026\/a01\/og\?v=/)
+  // fetched without cookies, as a chat app would
+  const res = await request.get(home)
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toBe('image/jpeg')
+  expect(await preview('/trip/alps-2026/a02')).toMatch(/^\/media\/alps-2026\/a02\/og\?v=/)
+  await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute('content', '900')
+  await open(page, '/trip/alps-2026/a01')
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', 'gornergrat')
+  // a hidden photo gives nothing away
+  await open(page, '/trip/alps-2026/a08')
+  await expect(page.locator('meta[property="og:image"]')).toHaveCount(0)
+})
+
 test('scripts that arrive after the page has shown never bring the loader back', async ({ page }) => {
   test.slow()
   // the CSS fallback takes the loader down at 10 s; the scripts come after that

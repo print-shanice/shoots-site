@@ -5,11 +5,17 @@ import { OrderProvider, OrderView } from '@/components/TripOrder'
 import { PageMark } from '@/components/Curtain'
 import Cover from '@/components/Cover'
 import { isOwner } from '@/lib/auth'
-import { coverFor, photoProps, tripBase } from '@/lib/access'
+import type { Metadata } from 'next'
+import { coverFor, homePreview, photoProps, tripBase } from '@/lib/access'
 import { store } from '@/lib/store'
 import { site } from '@/site.config'
 
 export const dynamic = 'force-dynamic'
+
+export async function generateMetadata(): Promise<Metadata> {
+  const preview = homePreview(await store.listTrips(), process.env.SHOOTS_COVER ?? site.cover.photo)
+  return { openGraph: { title: site.name, description: site.description, images: preview ? [preview] : [] } }
+}
 
 export default async function Home() {
   const owner = await isOwner()

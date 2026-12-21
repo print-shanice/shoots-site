@@ -101,3 +101,28 @@ export function coverFor(trips: Trip[], ref: string): CoverProps | undefined {
     text: [p.place, trip.name].filter(Boolean).join(' · '),
   }
 }
+
+/** Long edge of the og size, in step with VARIANTS in lib/images.ts. */
+export const PREVIEW_EDGE = 1200
+
+export interface Preview { url: string; width: number; height: number }
+
+/** A photo's link-preview image: only for a public photo of a public trip, since previews are fetched without cookies. */
+export function previewOf(trip: Trip | undefined, p: Photo | undefined): Preview | undefined {
+  if (!trip || !p || trip.visibility !== 'public' || p.hidden) return undefined
+  const scale = Math.min(1, PREVIEW_EDGE / Math.max(p.width, p.height))
+  return { url: mediaSrc(trip, p, 'og'), width: Math.round(p.width * scale), height: Math.round(p.height * scale) }
+}
+
+/** The front page's preview: the cover photo (`<trip slug>/<photo id>`), or else the first public photo of the first public trip. */
+export function homePreview(trips: Trip[], ref: string): Preview | undefined {
+  const [slug, id] = ref.split('/')
+  const cover = trips.find((t) => t.slug === slug)
+  const own = previewOf(cover, cover?.photos.find((x) => x.id === id))
+  if (own) return own
+  for (const t of trips) {
+    const first = previewOf(t, t.photos.find((x) => !x.hidden))
+    if (first) return first
+  }
+  return undefined
+}
