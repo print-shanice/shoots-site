@@ -74,4 +74,10 @@ describe('manifest', () => {
     expect(existsSync('app/favicon.ico')).toBe(true)
     expect(existsSync('app/icon.svg')).toBe(false)
   })
+  it('shows the rabbit, not the tab icon, when installed', () => {
+    expect(manifest().icons).toEqual([
+      { src: '/apple-icon.png', sizes: '180x180', type: 'image/png' },
+      { src: '/apple-icon1.png', sizes: '512x512', type: 'image/png' },
+    ])
+  })
 })
